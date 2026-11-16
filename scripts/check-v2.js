@@ -245,6 +245,7 @@ const checks = [
   [/function syncAndroidCallMode\(\)/.test(app) && app.includes('sendAndroidControl({ type: "mic", on: micOn })') && app.includes("if (isMobileWeb() && state.muted) {\n    rebuildLocalStream();"), "android app leaves call audio mode while muted (media volume can reach 0)"],
   [app.includes("if (!isAndroidApp()) await ensureDeviceLabels();") && !/function syncAndroidCallMode\(\) \{[^}]*setSinkId/.test(app), "android app never opens a probe mic (call mode) and does not reopen outputs"],
   [/androidControlPort\.onmessage = handleAndroidControlMessage;\s*\n[^\n]*\n[^\n]*\n\s*if \(state\.currentRoom\) sendAndroidControl\(\{ type: "call", active: true \}\);\s*\n\s*syncAndroidCallMode\(\);/.test(app), "android app re-sends current call/mic state when the control port arrives"],
+  [app.includes('if (!peer.pc.getTransceivers().length) peer.pc.addTransceiver("audio", { direction: "recvonly" });'), "offer without local tracks (muted mobile join) still has an audio m-line (max-bundle needs BUNDLE)"],
   [app.includes(".then(() => openReplacementMic({ renegotiate }));") && app.includes("if (isMobileWeb() && (!state.currentRoom || state.muted)) {"), "mobile mic opens are serialized and re-checked after opening"],
   [app.includes("window.accordHandleBack = handleAndroidBack"), "android back button closes the top-most open thing first"],
   [app.includes("echoCancellation: isAndroidApp(),"), "echo cancellation is on only for the android app mic (phone speaker + mic)"],

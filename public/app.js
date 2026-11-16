@@ -4535,6 +4535,10 @@ async function makeOfferNow(peer, options = {}) {
       schedulePeerOffer(peer, options, 350);
       return;
     }
+    // 보낼 트랙이 하나도 없으면(모바일 음소거 입장) m-line 없는 빈 offer 가 되어
+    // max-bundle 에서 "no BUNDLE group" 으로 협상이 깨진다. 받기 전용 오디오 줄을 하나 넣는다.
+    // 나중에 addTrack 하면 이 transceiver 를 그대로 재사용한다.
+    if (!peer.pc.getTransceivers().length) peer.pc.addTransceiver("audio", { direction: "recvonly" });
     const offer = await peer.pc.createOffer(options);
     offer.sdp = tuneOpus(offer.sdp);
     if (peer.pc.signalingState !== "stable") {
