@@ -33,6 +33,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 // 외부 공격(메모리 고갈·연결/메시지 폭주·브루트포스)에 대한 서버측 방어값.
 const MAX_MESSAGE_BYTES = 12 * 1024 * 1024; // WebSocket 단일 메시지 최대 크기(그림판 문서 8MB 여유 포함)
 const MAX_PRE_AUTH_MESSAGE_BYTES = 512 * 1024; // 로그인 전 메시지 최대 크기(가입 시 프로필 이미지 400KB 포함)
+const MAX_MESSAGE_FRAGMENTS = 4096; // 한 메시지를 이루는 조각 프레임 수 상한(브라우저는 큰 메시지도 이보다 훨씬 적게 쪼갠다)
 const MAX_SEND_BUFFER_BYTES = 64 * 1024 * 1024; // 안 읽고 쌓아두는 클라이언트의 송신 대기 상한(메모리 고갈 방어, 멤버 프로필 이미지가 큰 채널 목록 여유 포함)
 const MAX_UPLOADS_PER_USER = 3;             // 사용자당 동시 업로드 수(업로드는 메모리에 모았다 저장한다)
 const MAX_CONN_PER_IP = 24;                 // 같은 IP 동시 연결 상한(여러 탭/기기 허용, 폭주는 차단)
@@ -568,6 +569,7 @@ function readFrames(client, chunk) {
   client.buffer = Buffer.concat([client.buffer, chunk]);
 
   while (client.buffer.length >= 2) {
+    if (client.closed) return; // send() 가 송신 대기 초과로 닫은 연결의 남은 프레임은 처리하지 않는다
     const first = client.buffer[0];
     const second = client.buffer[1];
     const opcode = first & 0x0f;
@@ -619,12 +621,21 @@ function readFrames(client, chunk) {
       closeClient(client);
       return;
     }
-    if (opcode === 9 || opcode === 10) continue; // ping/pong 무시
+    if (opcode === 9 || opcode === 10) { // ping/pong 은 무시하되 폭주는 막는다
+      if (!allowClientMessage(client) && ++client.floodStrikes > MSG_FLOOD_CLOSE) { closeClient(client); return; }
+      continue;
+    }
 
     // 큰 메시지(예: 이미지 data URL)는 브라우저가 여러 프레임으로 쪼개 보낸다.
     // 연속(continuation) 프레임을 이어붙여 완성된 뒤에 처리한다.
     if (opcode === 0) {
       if (!Array.isArray(client.fragments)) continue; // 시작 없는 연속 프레임은 버린다.
+      // 빈 조각은 바이트 합을 안 늘리고 배열만 키워 바이트 상한을 피해 메모리를 채운다 — 개수로도 막는다.
+      if ((!fin && !payload.length) || client.fragments.length >= MAX_MESSAGE_FRAGMENTS) {
+        logServer(`too many fragments: ${client.fragments.length}`, client);
+        closeClient(client);
+        return;
+      }
       client.fragments.push(payload);
       client.fragmentBytes += payload.length;
     } else if (opcode === 1 || opcode === 2) {
@@ -675,6 +686,7 @@ function readFrames(client, chunk) {
 }
 
 function handleMessage(client, message) {
+  if (client.closed) return;
   // 방어: JSON 이 객체가 아니거나 type 이 문자열이 아니면 무시한다.
   if (!message || typeof message !== "object" || Array.isArray(message) || typeof message.type !== "string") {
     return;
@@ -874,6 +886,8 @@ function handleAuthMessage(client, message) {
 }
 
 function finishAuth(client, user, action, existingToken) {
+  // 같은 연결에서 다른 계정으로 로그인하면 앞 계정의 통화방·보기 상태가 남아 강퇴·정지 대상에서 빠진다.
+  if (client.userId && client.userId !== user.id) leaveAllViews(client);
   const token = existingToken || store.createSession(user.id);
   client.authToken = token;
   client.userId = user.id;
@@ -1279,6 +1293,16 @@ function removeClient(client) {
   else ipConnCounts.set(client.ip, ipCount - 1);
   logServer("client disconnected", client);
   if (client.userId) store.recordConnection(client.userId, client.ip, "disconnect");
+  const wasInVoice = !!client.roomId;
+  leaveAllViews(client);
+  clients.delete(client.id);
+  // 통화방엔 없고 채팅·메모 등만 보던 사람이 나갈 때도 방 옆 표시가 사라지도록 알린다.
+  if (!wasInVoice) broadcastPresence();
+  client.socket.destroy();
+}
+
+// 연결이 보던 방·통화방을 모두 정리한다(연결 종료, 같은 연결에서 다른 계정으로 다시 로그인할 때).
+function leaveAllViews(client) {
   leaveMemo(client);
   leaveDraw(client);
   leaveTable(client);
@@ -1287,12 +1311,7 @@ function removeClient(client) {
   client.logRoomId = "";
   client.logChannelId = "";
   client.dmUserId = "";
-  const wasInVoice = !!client.roomId;
   leaveRoom(client, false); // 통화방에 있었다면 여기서 presence 재전송
-  clients.delete(client.id);
-  // 통화방엔 없고 채팅·메모 등만 보던 사람이 나갈 때도 방 옆 표시가 사라지도록 알린다.
-  if (!wasInVoice) broadcastPresence();
-  client.socket.destroy();
 }
 
 function closeClient(client) {

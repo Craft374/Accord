@@ -736,6 +736,13 @@ const reviews = [
   [/case "memo:op"[\s\S]*?ot\.isValidOp\(o\)[\s\S]*?ot\.opSpan\(o\) > d\.text\.length[\s\S]*?store\.MEMO_MAX_LEN/.test(server)
     && /case "table:text"[\s\S]*?ot\.isValidOp\(o\)/.test(server),
     "memo:op·table:text 가 op 를 검증하고 메모 길이 한도를 적용 전에 확인한다"],
+  [/if \(client\.closed\) return;[^\n]*\n\s*const first = client\.buffer\[0\]/.test(server)
+    && /function handleMessage\(client, message\) \{\n  if \(client\.closed\) return;/.test(server)
+    && /\(!fin && !payload\.length\) \|\| client\.fragments\.length >= MAX_MESSAGE_FRAGMENTS/.test(server),
+    "WebSocket 파서가 빈 조각·조각 개수 상한·닫힌 연결을 막는다"],
+  [/function finishAuth\([^)]*\) \{[\s\S]{0,200}if \(client\.userId && client\.userId !== user\.id\) leaveAllViews\(client\)/.test(server)
+    && /function removeClient\(client\) \{[\s\S]*?leaveAllViews\(client\);/.test(server),
+    "같은 연결에서 다른 계정으로 로그인하면 앞 계정의 방·통화 상태를 정리한다"],
 ];
 
 for (const [ok, label] of reviews) {
