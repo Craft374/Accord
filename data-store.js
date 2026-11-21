@@ -615,17 +615,24 @@ function removeMember(channelId, userId) {
 }
 
 // 채널을 떠난 사용자의 역할 소속·개별 권한·방별 허용을 지운다(남겨 두면 다시 들어올 때 되살아나고 강퇴 뒤에도 쓰인다).
-// 거부(false)는 남긴다 — 지우면 제한받던 사람이 나갔다 다시 들어와 차단을 풀 수 있다. 거부가 걸린 역할의 소속도 같은 이유로 둔다.
+// 거부(false)는 남긴다 — 지우면 제한받던 사람이 나갔다 다시 들어와 차단을 풀 수 있다.
+// 역할로 실제 거부되던 방 권한은 역할 소속을 지우기 전에 개인 거부로 옮긴다(역할의 허용·채널 권한은 되살아나지 않게).
 function stripUserPerms(channel, userId) {
   let changed = false;
-  const denyRoleIds = new Set();
-  for (const room of channel.rooms || []) {
-    for (const [rid, ro] of Object.entries((room.perms && room.perms.roles) || {})) {
-      if (ro && Object.values(ro).includes(false)) denyRoleIds.add(rid);
+  const heldRoleIds = rolesOf(channel).filter((r) => (r.memberIds || []).includes(userId)).map((r) => r.id);
+  if (heldRoleIds.length) {
+    for (const room of channel.rooms || []) {
+      const byRoles = resolveWithRoles(room, heldRoleIds, null); // 개인 오버라이드 없이 역할만으로 본 결과
+      for (const [perm, value] of Object.entries(byRoles)) {
+        if (value !== false || defaultRoomPerm(room.type, perm) === false) continue;
+        room.perms = room.perms || {};
+        room.perms.users = room.perms.users || {};
+        const uo = (room.perms.users[userId] = room.perms.users[userId] || {});
+        if (uo[perm] === undefined) { uo[perm] = false; changed = true; }
+      }
     }
   }
   for (const role of rolesOf(channel)) {
-    if (denyRoleIds.has(role.id)) continue;
     if ((role.memberIds || []).includes(userId)) { role.memberIds = role.memberIds.filter((id) => id !== userId); changed = true; }
   }
   if (channel.userPerms && Object.hasOwn(channel.userPerms, userId)) { delete channel.userPerms[userId]; changed = true; }

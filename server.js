@@ -33,7 +33,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 // 외부 공격(메모리 고갈·연결/메시지 폭주·브루트포스)에 대한 서버측 방어값.
 const MAX_MESSAGE_BYTES = 12 * 1024 * 1024; // WebSocket 단일 메시지 최대 크기(그림판 문서 8MB 여유 포함)
 const MAX_PRE_AUTH_MESSAGE_BYTES = 512 * 1024; // 로그인 전 메시지 최대 크기(가입 시 프로필 이미지 400KB 포함)
-const MAX_SIGNAL_BYTES = 256 * 1024; // 통화 시그널(SDP·ICE) 본문 최대 크기
+const MAX_SIGNAL_BYTES = 1024 * 1024; // 통화 시그널(SDP·ICE) 본문 최대 크기 — 공유를 껐다 켤 때마다 m-section 이 쌓여 SDP 가 수백 KB 까지 커질 수 있다
 const MAX_MESSAGE_FRAGMENTS = 4096; // 한 메시지를 이루는 조각 프레임 수 상한(브라우저는 큰 메시지도 이보다 훨씬 적게 쪼갠다)
 const MAX_SEND_BUFFER_BYTES = 64 * 1024 * 1024; // 안 읽고 쌓아두는 클라이언트의 송신 대기 상한(메모리 고갈 방어, 멤버 프로필 이미지가 큰 채널 목록 여유 포함)
 const MAX_UPLOADS_PER_USER = 3;             // 사용자당 동시 업로드 수(업로드는 메모리에 모았다 저장한다)
@@ -3194,15 +3194,17 @@ function cleanMemoFont(font) {
 }
 
 // OT 기록은 늦게 도착한 op 를 맞추는 데만 쓴다. 그대로 두면 큰 삽입·삭제를 반복해 메모리를 채울 수 있어
-// 개수·글자 수로 앞을 잘라 낸다(잘린 개수만큼 base 가 늘고, 그보다 옛 rev 로 보낸 클라이언트는 전체 상태로 다시 맞춘다).
+// 개수·크기(삽입 글자 + 컴포넌트 수)로 앞을 잘라 낸다(잘린 개수만큼 base 가 늘고, 그보다 옛 rev 로 보낸 클라이언트는 전체 상태로 다시 맞춘다).
 const OT_HISTORY_MAX_OPS = 500;
 const OT_HISTORY_MAX_CHARS = 1000000;
-function trimOpHistory(history) {
+const TABLE_NOTE_OT_MAX_CHARS = 40000; // 메모지는 4000자 상한이라 기록도 작게 — 보드당 메모지 500장 × 이 값이 상한
+function trimOpHistory(history, maxChars = OT_HISTORY_MAX_CHARS) {
   let chars = 0;
   let keep = 0;
   for (let i = history.length - 1; i >= 0 && keep < OT_HISTORY_MAX_OPS; i--) {
-    chars += history[i].reduce((n, c) => n + (typeof c === "string" ? c.length : 0), 0);
-    if (chars > OT_HISTORY_MAX_CHARS && keep > 0) break;
+    // 컴포넌트 수도 센다 — [1,1,1,...] 같은 op 로 글자 없이 기록을 부풀리지 못하게
+    chars += history[i].length + history[i].reduce((n, c) => n + (typeof c === "string" ? c.length : 0), 0);
+    if (chars > maxChars && keep > 0) break;
     keep++;
   }
   const drop = history.length - keep;
@@ -3718,7 +3720,8 @@ function handleDrawMessage(client, message) {
       const prev = layer.strokes;
       layer.strokes = cleaned;
       d.bytes = 0; // 통째로 바뀌었으니 다시 잰다
-      if (!drawDocFits(d, 0)) {
+      // 이미 여유분 근처인 그림이라도 레이어가 커지지 않는 이동·변형·지우기는 허용한다
+      if (!drawDocFits(d, 0) && Buffer.byteLength(JSON.stringify(cleaned)) > Buffer.byteLength(JSON.stringify(prev))) {
         layer.strokes = prev;
         d.bytes = 0;
         send(client, { type: "draw-error", message: "그림 용량이 가득 차 변경하지 못했습니다." });
@@ -4000,7 +4003,7 @@ function handleTableMessage(client, message) {
       }
       item.text = text;
       h.ops.push(o);
-      h.base += trimOpHistory(h.ops);
+      h.base += trimOpHistory(h.ops, TABLE_NOTE_OT_MAX_CHARS);
       d.texts.set(item.id, h);
       broadcastTable(roomId, { type: "table:text", roomId, itemId: item.id, rev: tableTextRev(h), ops: o, by: client.id }); // 보낸 사람 포함(ack 겸용)
       break;

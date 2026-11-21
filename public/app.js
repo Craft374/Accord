@@ -18030,7 +18030,8 @@ function inlineMarkdown(str) {
   out = out.replace(/\u0001L(\d+)\u0001/g, (m, i) => links[Number(i)]);
   out = out.replace(/\u0001C(\d+)\u0001/g, (m, i) => {
     const entry = colors[Number(i)];
-    return entry ? `<span style="color:${entry.color}">${inlineMarkdown(entry.inner)}</span>` : m;
+    // 색 안의 \ 이스케이프는 바깥 escapes 를 가리키므로 원래 형태로 되돌려 안쪽 호출이 다시 뽑게 한다(안 하면 "undefined" 로 보임).
+    return entry ? `<span style="color:${entry.color}">${inlineMarkdown(entry.inner.replace(/\u0001X(\d+)\u0001/g, (x, j) => "\\" + escapes[Number(j)]))}</span>` : m;
   });
   out = out.replace(/\u0001X(\d+)\u0001/g, (m, i) => escapes[Number(i)]);
   return out;

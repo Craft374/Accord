@@ -161,7 +161,7 @@ const checks = [
   [dataStore.includes('"manageRooms"') && server.includes("roomManageAction") && app.includes('"manageRooms"'), "manageRooms permission gates room and group management"],
   [dataStore.includes('"table"') && server.includes("handleTableMessage") && app.includes("openTableRoom") && fs.existsSync("public/table-pdf.worker.js"), "table room is wired end to end"],
   [app.includes("m.pane.controller.wrapSelection") && memoEditor.includes("EditorSelection.range"), "memo color insertion uses undo-aware editing"],
-  [app.includes("colors.push({ color, inner })") && app.includes("inlineMarkdown(entry.inner)"), "memo color markup preserves nested markdown"],
+  [app.includes("colors.push({ color, inner })") && app.includes("inlineMarkdown(entry.inner.replace("), "memo color markup preserves nested markdown"],
   [app.includes("unwrapMemoBlockColor") && app.includes("guard < 32") && app.includes("memoBlockStyle(it.color"), "memo block colors preserve list markers and nested colors"],
   [main.includes('ipcMain.handle("copy-text"') && preload.includes('ipcRenderer.invoke("copy-text"') && app.includes("writeTextToClipboard(code)"), "invite code copy uses desktop clipboard fallback"],
   [css.includes(".rolemgr-list") && css.includes("flex: 1; min-height: 0; overflow-y: auto"), "role creation row stays below the flexible role list"],
@@ -752,9 +752,9 @@ const reviews = [
       const userPerm = dataStore.match(/const userPermGranted = .*\n/)?.[0];
       const ch = {
         id: "c", ownerId: "o", managers: [], members: ["o", "x", "y"],
-        roles: [{ id: "r", manageRooms: true, memberIds: ["x", "y"] }],
+        roles: [{ id: "r", manageRooms: true, memberIds: ["x", "y"] }, { id: "b", memberIds: ["x"] }],
         userPerms: { x: { renameRoom: true }, y: { renameRoom: true } },
-        rooms: [{ id: "a", perms: { users: { x: { access: true, use: false } } } }],
+        rooms: [{ id: "a", type: "chat", perms: { users: { x: { access: true, use: false } } } }, { id: "s", type: "chat", perms: { roles: { b: { access: false } } } }],
       };
       const fns = new Function("ch", `let persisted = 0;
         const channelsDb = { channels: [ch] };
@@ -762,11 +762,13 @@ const reviews = [
         const persistChannels = () => { persisted++; };
         const rolesOf = (c) => c.roles || (c.roles = []);
         const isChannelOwner = (id, u, a) => a || getChannel(id).ownerId === u;
-        ${roleHas}${userPerm}${pick("removeMember")}\n${pick("stripUserPerms")}\n${pick("stripStaleMemberPerms")}\n${pick("canManageRooms")}\n${pick("canRenameRoom")}
+        ${pick("defaultRoomPerm")}\n${pick("resolveWithRoles")}\n${roleHas}${userPerm}${pick("removeMember")}\n${pick("stripUserPerms")}\n${pick("stripStaleMemberPerms")}\n${pick("canManageRooms")}\n${pick("canRenameRoom")}
         return { removeMember, stripStaleMemberPerms, canManageRooms, canRenameRoom, persisted: () => persisted };`)(ch);
       fns.removeMember("c", "x");
       // 허용은 지우고 거부(use:false)는 남긴다 — 나갔다 들어와 차단을 푸는 일 방지.
-      const cleared = !ch.roles[0].memberIds.includes("x") && !("x" in ch.userPerms) && JSON.stringify(ch.rooms[0].perms.users.x) === '{"use":false}';
+      // 역할로 막혀 있던 방(s)은 역할을 지워도 개인 거부로 남는다.
+      const cleared = !ch.roles[0].memberIds.includes("x") && !ch.roles[1].memberIds.includes("x") && !("x" in ch.userPerms)
+        && JSON.stringify(ch.rooms[0].perms.users.x) === '{"use":false}' && ch.rooms[1].perms.users.x.access === false;
       ch.members = ch.members.filter((id) => id !== "y"); // 예전 버전처럼 멤버만 빠지고 권한이 남은 상태
       const stale = fns.canManageRooms("c", "y") === false && fns.canRenameRoom("c", "y") === false;
       fns.stripStaleMemberPerms();
@@ -801,7 +803,7 @@ const reviews = [
     && /d\.saveTimer = 0;\n\s*safePersist\("화이트보드"/.test(server) && /s\.saveTimer = 0;\n\s*safePersist\("통계"/.test(server)
     && /process\.on\("uncaughtException"[\s\S]*?shutdown\(1\);\s*process\.exit\(1\)/.test(server),
     "연결 종료·저장 타이머의 저장 실패가 프로세스를 죽이지 않는다"],
-  [/case "draw:stroke"[\s\S]*?if \(!drawDocFits\(d, strokeBytes\)\)/.test(server) && /case "draw:layer-replace"[\s\S]*?if \(!drawDocFits\(d, 0\)\)/.test(server)
+  [/case "draw:stroke"[\s\S]*?if \(!drawDocFits\(d, strokeBytes\)\)/.test(server) && /case "draw:layer-replace"[\s\S]*?if \(!drawDocFits\(d, 0\) && /.test(server)
     && /function saveDrawDoc\([\s\S]*?broadcastDraw\(roomId, \{ type: "draw-error"/.test(server),
     "그림판은 용량 한도를 적용 전에 검사하고 저장 실패를 방에 알린다"],
   [/fs\.writeFileSync\(tmp, JSON\.stringify\(value, null, 2\), \{ mode: 0o600 \}\)/.test(dataStore) && dataStore.includes("fs.chmodSync(DATA_DIR, 0o700)")
@@ -830,16 +832,17 @@ const reviews = [
   [(() => {
     // OT 기록이 무한히 쌓이면 큰 삽입·삭제 반복으로 메모리를 채운다 — 개수·글자 수로 자른다.
     try {
-      const src = server.match(/const OT_HISTORY_MAX_OPS[\s\S]*?\nfunction trimOpHistory\(history\) \{[\s\S]*?\n\}/)?.[0];
+      const src = server.match(/const OT_HISTORY_MAX_OPS[\s\S]*?\nfunction trimOpHistory\(history, maxChars = OT_HISTORY_MAX_CHARS\) \{[\s\S]*?\n\}/)?.[0];
       const trim = new Function(`${src.replace(/const OT_HISTORY_MAX_CHARS = \d+;/, "const OT_HISTORY_MAX_CHARS = 1000000;")}\nreturn trimOpHistory;`)();
       const many = Array.from({ length: 600 }, () => [1]);
       const big = [["x".repeat(600000)], ["y".repeat(600000)], [3]];
       const huge = [["z".repeat(2000000)]];
-      return trim(many) === 100 && many.length === 500 && trim(big) === 1 && big.length === 2 && trim(huge) === 0 && huge.length === 1;
+      const junk = Array.from({ length: 10 }, () => Array(300000).fill(1)); // 글자 없는 컴포넌트 더미도 크기로 센다
+      return trim(junk) === 7 && trim(many) === 100 && many.length === 500 && trim(big) === 1 && big.length === 2 && trim(huge) === 0 && huge.length === 1;
     } catch { return false; }
   })(), "OT 기록은 개수·글자 수 상한으로 앞을 잘라 낸다 (runtime)"],
   [/d\.base \+= trimOpHistory\(d\.history\)/.test(server) && /if \(sentRev < d\.base\) \{ resync\(/.test(server)
-    && /h\.base \+= trimOpHistory\(h\.ops\)/.test(server) && !/rev: d\.history\.length/.test(server),
+    && /h\.base \+= trimOpHistory\(h\.ops, TABLE_NOTE_OT_MAX_CHARS\)/.test(server) && !/rev: d\.history\.length/.test(server),
     "메모·메모지가 잘린 기록보다 옛 rev 를 전체 상태로 다시 맞춘다"],
 ];
 
