@@ -754,7 +754,7 @@ const reviews = [
         id: "c", ownerId: "o", managers: [], members: ["o", "x", "y"],
         roles: [{ id: "r", manageRooms: true, memberIds: ["x", "y"] }],
         userPerms: { x: { renameRoom: true }, y: { renameRoom: true } },
-        rooms: [{ id: "a", perms: { users: { x: { access: true } } } }],
+        rooms: [{ id: "a", perms: { users: { x: { access: true, use: false } } } }],
       };
       const fns = new Function("ch", `let persisted = 0;
         const channelsDb = { channels: [ch] };
@@ -765,7 +765,8 @@ const reviews = [
         ${roleHas}${userPerm}${pick("removeMember")}\n${pick("stripUserPerms")}\n${pick("stripStaleMemberPerms")}\n${pick("canManageRooms")}\n${pick("canRenameRoom")}
         return { removeMember, stripStaleMemberPerms, canManageRooms, canRenameRoom, persisted: () => persisted };`)(ch);
       fns.removeMember("c", "x");
-      const cleared = !ch.roles[0].memberIds.includes("x") && !("x" in ch.userPerms) && !("x" in ch.rooms[0].perms.users);
+      // 허용은 지우고 거부(use:false)는 남긴다 — 나갔다 들어와 차단을 푸는 일 방지.
+      const cleared = !ch.roles[0].memberIds.includes("x") && !("x" in ch.userPerms) && JSON.stringify(ch.rooms[0].perms.users.x) === '{"use":false}';
       ch.members = ch.members.filter((id) => id !== "y"); // 예전 버전처럼 멤버만 빠지고 권한이 남은 상태
       const stale = fns.canManageRooms("c", "y") === false && fns.canRenameRoom("c", "y") === false;
       fns.stripStaleMemberPerms();
@@ -823,9 +824,23 @@ const reviews = [
   })(), "커스텀 이모지는 태그 밖 글자만 바꾸고 상속 속성 이름을 이모지로 보지 않는다 (runtime)"],
   [/function renderMarkdown\([^)]*\) \{[\s\S]{0,300}\.replace\(\/\[\\u0000-\\u0002\]\/g, ""\)/.test(app)
     && /const blk = codeMatch && codeBlocks\[Number\(codeMatch\[1\]\)\];\s*if \(blk\)/.test(app)
-    && (app.match(/\(https\?:\\\/\\\/\[\^\\s\)\\u0001\\u0002\]\+\)/g) || []).length >= 2
+    && app.split("(https?:\\/\\/(?:[^\\s)\\u0001\\u0002]|\\u0001X\\d+\\u0001)+)").length === 3
     && /function inlineChat\([^)]*\) \{\n[^\n]*\.replace\(\/\[\\u0000-\\u0002\]\/g, ""\)/.test(app),
     "마크다운 렌더러가 자리표시자 문자를 입력에서 지우고 링크 주소에 삼키지 않는다"],
+  [(() => {
+    // OT 기록이 무한히 쌓이면 큰 삽입·삭제 반복으로 메모리를 채운다 — 개수·글자 수로 자른다.
+    try {
+      const src = server.match(/const OT_HISTORY_MAX_OPS[\s\S]*?\nfunction trimOpHistory\(history\) \{[\s\S]*?\n\}/)?.[0];
+      const trim = new Function(`${src.replace(/const OT_HISTORY_MAX_CHARS = \d+;/, "const OT_HISTORY_MAX_CHARS = 1000000;")}\nreturn trimOpHistory;`)();
+      const many = Array.from({ length: 600 }, () => [1]);
+      const big = [["x".repeat(600000)], ["y".repeat(600000)], [3]];
+      const huge = [["z".repeat(2000000)]];
+      return trim(many) === 100 && many.length === 500 && trim(big) === 1 && big.length === 2 && trim(huge) === 0 && huge.length === 1;
+    } catch { return false; }
+  })(), "OT 기록은 개수·글자 수 상한으로 앞을 잘라 낸다 (runtime)"],
+  [/d\.base \+= trimOpHistory\(d\.history\)/.test(server) && /if \(sentRev < d\.base\) \{ resync\(/.test(server)
+    && /h\.base \+= trimOpHistory\(h\.ops\)/.test(server) && !/rev: d\.history\.length/.test(server),
+    "메모·메모지가 잘린 기록보다 옛 rev 를 전체 상태로 다시 맞춘다"],
 ];
 
 for (const [ok, label] of reviews) {

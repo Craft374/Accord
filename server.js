@@ -2776,7 +2776,7 @@ function applyAiMemoWrite(roomId, mode, rawBody, client) {
       ? (cur.length ? [cur.length, addition] : [addition])
       : (cur.length ? [-cur.length, body] : [body]);
     commitMemoOp(live, op, "");
-    const rev = live.history.length;
+    const rev = memoRev(live);
     for (const c of clients.values()) if (c.memoRooms.has(roomId)) send(c, { type: "memo:op", roomId, rev, ops: op, by: "" });
     scheduleMemoPersist(roomId, client.userId);
   } else {
@@ -3193,11 +3193,30 @@ function cleanMemoFont(font) {
   return "default";
 }
 
+// OT 기록은 늦게 도착한 op 를 맞추는 데만 쓴다. 그대로 두면 큰 삽입·삭제를 반복해 메모리를 채울 수 있어
+// 개수·글자 수로 앞을 잘라 낸다(잘린 개수만큼 base 가 늘고, 그보다 옛 rev 로 보낸 클라이언트는 전체 상태로 다시 맞춘다).
+const OT_HISTORY_MAX_OPS = 500;
+const OT_HISTORY_MAX_CHARS = 1000000;
+function trimOpHistory(history) {
+  let chars = 0;
+  let keep = 0;
+  for (let i = history.length - 1; i >= 0 && keep < OT_HISTORY_MAX_OPS; i--) {
+    chars += history[i].reduce((n, c) => n + (typeof c === "string" ? c.length : 0), 0);
+    if (chars > OT_HISTORY_MAX_CHARS && keep > 0) break;
+    keep++;
+  }
+  const drop = history.length - keep;
+  if (drop) history.splice(0, drop);
+  return drop;
+}
+
+const memoRev = (d) => d.base + d.history.length;
+
 function getMemoDoc(roomId) {
   let d = memoDocs.get(roomId);
   if (!d) {
     const saved = store.getMemo(roomId);
-    d = { text: normalizeMemoNewlines(saved.text), font: cleanMemoFont(saved.font), history: [], cursors: new Map(), saveTimer: 0 };
+    d = { text: normalizeMemoNewlines(saved.text), font: cleanMemoFont(saved.font), history: [], base: 0, cursors: new Map(), saveTimer: 0 };
     memoDocs.set(roomId, d);
   }
   return d;
@@ -3212,6 +3231,7 @@ function normalizeMemoNewlines(text) {
 function commitMemoOp(d, op, authorClientId) {
   d.text = ot.apply(d.text, op);
   d.history.push(op);
+  d.base += trimOpHistory(d.history);
   for (const cur of d.cursors.values()) {
     const side = cur.clientId === authorClientId ? "right" : "left";
     cur.pos = ot.transformCursor(cur.pos, op, side);
@@ -3284,7 +3304,7 @@ function handleMemoMessage(client, message) {
       client.memoRooms.set(ctx.room.id, Date.now());
       const d = getMemoDoc(ctx.room.id);
       const cursors = [...d.cursors.values()].filter((cur) => cur.clientId !== client.id);
-      send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: d.history.length, cursors, font: d.font });
+      send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: memoRev(d), cursors, font: d.font });
       broadcastPresence(); // 이 방을 보고 있다고 다른 사람에게 알림
       return true;
     }
@@ -3319,15 +3339,18 @@ function handleMemoMessage(client, message) {
       const d = getMemoDoc(ctx.room.id);
       let o = message.ops;
       // 받을 수 없는 op — 보낸 사람을 서버 상태로 되돌린다(잘라 적용하면 서로 어긋난다).
+      // memo:state 가 상태 줄을 덮으므로 오류 문구는 그 뒤에 보낸다.
       const resync = (text) => {
+        send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: memoRev(d), cursors: [...d.cursors.values()].filter((cur) => cur.clientId !== client.id), font: d.font });
         send(client, { type: "memo-error", message: text });
-        send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: d.history.length, cursors: [...d.cursors.values()].filter((cur) => cur.clientId !== client.id), font: d.font });
       };
       if (!Array.isArray(o)) return true;
       o = o.map((part) => (typeof part === "string" ? normalizeMemoNewlines(part) : part));
       // 형식이 틀린 op 는 transform 을 무한 루프에 빠뜨려 서버 전체를 멈출 수 있다 — 적용 전에 거른다.
       if (!ot.isValidOp(o)) { resync("동기화 오류가 발생했습니다."); return true; }
-      const baseRev = Math.max(0, Math.min(d.history.length, Number(message.rev) || 0));
+      const sentRev = Number(message.rev) || 0;
+      if (sentRev < d.base) { resync("오래 끊겨 있던 편집이라 최신 내용으로 다시 맞췄습니다."); return true; } // 맞출 기록이 잘려 나갔다
+      const baseRev = Math.min(d.history.length, sentRev - d.base);
       try {
         for (let i = baseRev; i < d.history.length; i++) o = ot.transform(o, d.history[i], "right");
         if (ot.opSpan(o) > d.text.length) throw new Error("문서 길이를 넘는 op");
@@ -3339,7 +3362,7 @@ function handleMemoMessage(client, message) {
         resync("동기화 오류가 발생했습니다.");
         return true;
       }
-      const rev = d.history.length;
+      const rev = memoRev(d);
       const delta = memoOpDelta(o);
       if (delta.charsTyped) addStat(ctx.room.id, client.userId, client.name, "charsTyped", delta.charsTyped);
       if (delta.charsDeleted) addStat(ctx.room.id, client.userId, client.name, "charsDeleted", delta.charsDeleted);
@@ -3360,7 +3383,7 @@ function handleMemoMessage(client, message) {
       if (!ctx) return true;
       const d = getMemoDoc(ctx.room.id);
       // 커서는 보낸 사람이 본 rev 기준이다. 그사이 서버에 쌓인 op 만큼 옮겨 현재 문서 좌표로 맞춘다.
-      const baseRev = Math.max(0, Math.min(d.history.length, Number(message.rev) || 0));
+      const baseRev = Math.max(0, Math.min(d.history.length, (Number(message.rev) || 0) - d.base));
       const toCurrent = (value) => {
         let at = Math.max(0, Number(value) || 0);
         for (let i = baseRev; i < d.history.length; i++) at = ot.transformCursor(at, d.history[i], "left");
@@ -3441,10 +3464,13 @@ function saveDrawDoc(roomId, d) {
 }
 
 // 그림 문서 크기 상한 검사. 획마다 전체를 직렬화하지 않도록 추정치를 쌓다가 한도에 닿을 때만 정확히 다시 잰다.
+// 여유분: 저장 때 정규화로 붙는 필드(locked 등)·레이어 추가/이름 변경처럼 추정에 안 잡히는 증가분.
+const DRAW_FIT_MARGIN = 16 * 1024;
 function drawDocFits(d, extraBytes) {
+  const max = store.DRAW_MAX_BYTES - DRAW_FIT_MARGIN;
   if (!d.bytes) d.bytes = Buffer.byteLength(JSON.stringify(d.doc));
-  if (d.bytes + extraBytes > store.DRAW_MAX_BYTES) d.bytes = Buffer.byteLength(JSON.stringify(d.doc));
-  return d.bytes + extraBytes <= store.DRAW_MAX_BYTES;
+  if (d.bytes + extraBytes > max) d.bytes = Buffer.byteLength(JSON.stringify(d.doc));
+  return d.bytes + extraBytes <= max;
 }
 
 function drawViewerCount(roomId) {
@@ -3588,7 +3614,7 @@ function handleDrawMessage(client, message) {
         send(client, { type: "draw:remove", roomId: ctx.room.id, strokeId: stroke.id }); // 내 화면에만 그려진 획을 걷어 낸다
         return true;
       }
-      d.bytes += strokeBytes;
+      d.bytes += strokeBytes + 1; // 배열 쉼표
       layer.strokes.push(stroke);
       scheduleDrawPersist(ctx.room.id);
       broadcastDraw(ctx.room.id, { type: "draw:stroke", roomId: ctx.room.id, layerId: layer.id, stroke }, client.id);
@@ -3772,7 +3798,7 @@ function resolveDrawRoom(client, roomId) {
 
 // ===== 화이트보드 방 (내부 타입은 "table") =====
 // 파일 카드·메모지·화살표를 함께 보는 공유 작업대. 배치는 마지막에 보낸 값이 이긴다(서버 순서 = 정답).
-const tableDocs = new Map(); // roomId -> { doc, saveTimer, texts } — texts: 메모지 id -> 글 op 기록(메모리에만, OT 용)
+const tableDocs = new Map(); // roomId -> { doc, saveTimer, texts } — texts: 메모지 id -> { ops, base } 글 op 기록(메모리에만, OT 용)
 const TABLE_PERSIST_DEBOUNCE = 2000;
 const TABLE_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"]);
 
@@ -3797,9 +3823,11 @@ function scheduleTablePersist(roomId) {
 }
 
 // 메모지에는 지금 글의 OT rev 를 붙여 보낸다(저장된 item 은 건드리지 않는다).
+const tableTextRev = (h) => (h ? h.base + h.ops.length : 0);
+
 function sendTableState(client, roomId) {
   const d = getTableDoc(roomId);
-  const items = d.doc.items.map((item) => (item.kind === "note" ? { ...item, rev: (d.texts.get(item.id) || []).length } : item));
+  const items = d.doc.items.map((item) => (item.kind === "note" ? { ...item, rev: tableTextRev(d.texts.get(item.id)) } : item));
   send(client, { type: "table:state", roomId, items });
 }
 
@@ -3957,12 +3985,13 @@ function handleTableMessage(client, message) {
       // 메모지 동시 입력 — 메모장(memo:op)과 같은 방식: 보낸 사람이 본 rev 이후 op 들을 지나 적용한다.
       const item = find();
       if (!item || item.kind !== "note") return true;
-      const history = d.texts.get(item.id) || [];
-      const baseRev = Math.max(0, Math.min(history.length, Number(message.rev) || 0));
+      const h = d.texts.get(item.id) || { ops: [], base: 0 };
+      const sentRev = Number(message.rev) || 0;
+      const baseRev = Math.max(0, Math.min(h.ops.length, sentRev - h.base));
       let o = Array.isArray(message.ops) ? message.ops.map((c) => (typeof c === "string" ? normalizeMemoNewlines(c) : c)) : null;
       let text = null;
-      if (ot.isValidOp(o)) {
-        for (let i = baseRev; i < history.length; i++) o = ot.transform(o, history[i], "right");
+      if (ot.isValidOp(o) && sentRev >= h.base) { // 잘려 나간 기록보다 옛 rev 면 맞출 수 없어 되돌린다
+        for (let i = baseRev; i < h.ops.length; i++) o = ot.transform(o, h.ops[i], "right");
         if (ot.opSpan(o) <= item.text.length) text = ot.apply(item.text, o);
       }
       if (text === null || text.length > store.TABLE_NOTE_TEXT_MAX) {
@@ -3970,9 +3999,10 @@ function handleTableMessage(client, message) {
         return true;
       }
       item.text = text;
-      history.push(o);
-      d.texts.set(item.id, history);
-      broadcastTable(roomId, { type: "table:text", roomId, itemId: item.id, rev: history.length, ops: o, by: client.id }); // 보낸 사람 포함(ack 겸용)
+      h.ops.push(o);
+      h.base += trimOpHistory(h.ops);
+      d.texts.set(item.id, h);
+      broadcastTable(roomId, { type: "table:text", roomId, itemId: item.id, rev: tableTextRev(h), ops: o, by: client.id }); // 보낸 사람 포함(ack 겸용)
       break;
     }
     default:

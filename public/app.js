@@ -10114,7 +10114,7 @@ function renderAiMessages() {
     const body = document.createElement("div");
     body.className = "ai-msg-body chat-msg-text";
     // 마크다운 렌더(채팅과 동일 파서). 맨션·이모지는 AI방과 무관하므로 빈 값으로 넘긴다.
-    body.innerHTML = renderChatText(m.text || "", {}, []);
+    body.innerHTML = renderChatText(m.text || "", Object.create(null), []); // 빈 맵도 프로토타입 없이(:constructor: 오인 방지)
     for (const url of Array.isArray(m.images) ? m.images : []) {
       if (typeof url !== "string" || !url.startsWith("/uploads/")) continue;
       // 채팅과 같은 컴포넌트 재사용 → 클릭 시 크게 보기, 우클릭/⋯로 저장·복사 가능.
@@ -17971,12 +17971,13 @@ function inlineMarkdown(str) {
       return `\u0001C${colors.length - 1}\u0001`;
     });
   // 이미지 ![alt](url "title")
-  out = out.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)\u0001\u0002]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, alt, url, title) => {
+  // 주소에는 \ 이스케이프 자리표시자(\u0001X)만 받고 링크·색(\u0001L/C)·멘션(\u0002) 자리표시자는 삼키지 않는다.
+  out = out.replace(/!\[([^\]]*)\]\((https?:\/\/(?:[^\s)\u0001\u0002]|\u0001X\d+\u0001)+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, alt, url, title) => {
     links.push(`<img src="${url}" alt="${alt}"${title ? ` title="${title}"` : ""} loading="lazy" referrerpolicy="no-referrer" />`);
     return `\u0001L${links.length - 1}\u0001`;
   });
   // 명시적 링크 [text](url "title")
-  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)\u0001\u0002]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, label, url, title) => {
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s)\u0001\u0002]|\u0001X\d+\u0001)+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, label, url, title) => {
     links.push(`<a href="${url}" target="_blank" rel="noopener"${title ? ` title="${title}"` : ""}>${label}</a>`);
     return `\u0001L${links.length - 1}\u0001`;
   });
