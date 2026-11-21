@@ -84,13 +84,23 @@ function getRoomStatsMut(roomId) {
   return s;
 }
 
+// 저장 실패(디스크 가득 참·권한 등)는 기록만 하고 넘어간다. 타이머·연결 종료 콜백에서 예외가 새면 프로세스가 죽는다.
+function safePersist(label, fn) {
+  try {
+    return fn();
+  } catch (error) {
+    console.error(`[${new Date().toISOString()}] 저장 실패(${label}): ${error?.message || error}`);
+    return { error: "저장하지 못했습니다." };
+  }
+}
+
 function scheduleStatsPersist(roomId) {
   const s = statsCache.get(roomId);
   if (!s) return;
   if (s.saveTimer) clearTimeout(s.saveTimer);
   s.saveTimer = setTimeout(() => {
     s.saveTimer = 0;
-    store.saveRoomStats(roomId, { totalMs: s.totalMs, users: s.users });
+    safePersist("통계", () => store.saveRoomStats(roomId, { totalMs: s.totalMs, users: s.users }));
   }, STATS_PERSIST_DEBOUNCE);
 }
 
@@ -1080,27 +1090,33 @@ function handleHostRequest(msg) {
 
 // 디바운스로 미뤄 둔 저장(메모·그림판·화이트보드·통계)을 지금 쓰고 끈다. 그냥 죽이면 마지막 1~2초 편집이 날아간다.
 let shuttingDown = false;
-function shutdown() {
+function shutdown(code = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   for (const [roomId, s] of statsCache) {
     if (!s.saveTimer) continue;
     clearTimeout(s.saveTimer);
-    store.saveRoomStats(roomId, { totalMs: s.totalMs, users: s.users });
+    safePersist("통계", () => store.saveRoomStats(roomId, { totalMs: s.totalMs, users: s.users }));
   }
   for (const [roomId, d] of memoDocs) if (d.saveTimer) flushMemoPersist(roomId, d.saveBy);
   for (const [roomId, d] of drawDocs) if (d.saveTimer) flushDrawPersist(roomId);
   for (const [roomId, d] of tableDocs) {
     if (!d.saveTimer) continue;
     clearTimeout(d.saveTimer);
-    store.saveTable(roomId, d.doc);
+    safePersist("화이트보드", () => store.saveTable(roomId, d.doc));
   }
-  process.exit(0);
+  process.exit(code);
 }
-process.on("SIGTERM", shutdown);
-process.on("SIGHUP", shutdown);
+process.on("SIGTERM", () => shutdown());
+process.on("SIGHUP", () => shutdown());
+// 마지막 수단: 처리 못 한 예외로 죽기 전에 미뤄 둔 편집을 내리고 실패 코드로 끝낸다(감시 쪽이 다시 띄우게).
+process.on("uncaughtException", (error) => {
+  console.error(`[${new Date().toISOString()}] 처리하지 못한 예외:`, error);
+  shutdown(1);
+  process.exit(1); // 이미 종료 중이었다면 shutdown 이 바로 돌아오므로 여기서 끝낸다
+});
 // 호스트 아래서는 터미널 Ctrl+C 가 자식에게도 가므로 무시하고, 호스트가 IPC 로 끄게 둔다(안 그러면 죽은 줄 알고 재시작한다).
-process.on("SIGINT", HOST_PORT ? () => {} : shutdown);
+process.on("SIGINT", HOST_PORT ? () => {} : () => shutdown());
 
 function sendAdminUsers(client) {
   const channels = store.listChannelsForUser("", true).map(({ id, name, ownerId, memberIds }) => ({ id, name, ownerId, memberIds }));
@@ -1307,7 +1323,7 @@ function removeClient(client) {
   if (ipCount <= 1) ipConnCounts.delete(client.ip);
   else ipConnCounts.set(client.ip, ipCount - 1);
   logServer("client disconnected", client);
-  if (client.userId) store.recordConnection(client.userId, client.ip, "disconnect");
+  if (client.userId) safePersist("접속 기록", () => store.recordConnection(client.userId, client.ip, "disconnect"));
   const wasInVoice = !!client.roomId;
   leaveAllViews(client);
   clients.delete(client.id);
@@ -3190,7 +3206,7 @@ function scheduleMemoPersist(roomId, userId) {
   d.saveBy = userId;
   d.saveTimer = setTimeout(() => {
     d.saveTimer = 0;
-    store.saveMemo(roomId, d.text, userId, d.font);
+    safePersist("메모", () => store.saveMemo(roomId, d.text, userId, d.font));
   }, MEMO_PERSIST_DEBOUNCE);
 }
 
@@ -3198,7 +3214,7 @@ function flushMemoPersist(roomId, userId) {
   const d = memoDocs.get(roomId);
   if (!d) return;
   if (d.saveTimer) { clearTimeout(d.saveTimer); d.saveTimer = 0; }
-  store.saveMemo(roomId, d.text, userId || "", d.font);
+  safePersist("메모", () => store.saveMemo(roomId, d.text, userId || "", d.font));
 }
 
 function memoViewerCount(roomId) {
@@ -3384,7 +3400,7 @@ function scheduleDrawPersist(roomId) {
   if (d.saveTimer) clearTimeout(d.saveTimer);
   d.saveTimer = setTimeout(() => {
     d.saveTimer = 0;
-    store.saveDraw(roomId, d.doc);
+    saveDrawDoc(roomId, d);
   }, DRAW_PERSIST_DEBOUNCE);
 }
 
@@ -3392,7 +3408,23 @@ function flushDrawPersist(roomId) {
   const d = drawDocs.get(roomId);
   if (!d) return;
   if (d.saveTimer) { clearTimeout(d.saveTimer); d.saveTimer = 0; }
-  store.saveDraw(roomId, d.doc);
+  saveDrawDoc(roomId, d);
+}
+
+// 저장이 거부되면(용량 초과·디스크 오류) 화면엔 남아도 다시 열면 사라진다 — 보고 있는 사람에게 알린다.
+function saveDrawDoc(roomId, d) {
+  const r = safePersist("그림판", () => store.saveDraw(roomId, d.doc));
+  if (r?.error) {
+    logServer(`draw save failed room=${roomId}: ${r.error}`);
+    broadcastDraw(roomId, { type: "draw-error", message: `그림이 저장되지 않았습니다: ${r.error}` });
+  }
+}
+
+// 그림 문서 크기 상한 검사. 획마다 전체를 직렬화하지 않도록 추정치를 쌓다가 한도에 닿을 때만 정확히 다시 잰다.
+function drawDocFits(d, extraBytes) {
+  if (!d.bytes) d.bytes = Buffer.byteLength(JSON.stringify(d.doc));
+  if (d.bytes + extraBytes > store.DRAW_MAX_BYTES) d.bytes = Buffer.byteLength(JSON.stringify(d.doc));
+  return d.bytes + extraBytes <= store.DRAW_MAX_BYTES;
 }
 
 function drawViewerCount(roomId) {
@@ -3530,6 +3562,13 @@ function handleDrawMessage(client, message) {
       if (!layer) return true;
       const stroke = sanitizeStroke(message.stroke, client.userId);
       if (!stroke) return true;
+      const strokeBytes = Buffer.byteLength(JSON.stringify(stroke));
+      if (!drawDocFits(d, strokeBytes)) {
+        send(client, { type: "draw-error", message: "그림 용량이 가득 찼습니다. 지우거나 큰 이미지를 줄여 주세요." });
+        send(client, { type: "draw:remove", roomId: ctx.room.id, strokeId: stroke.id }); // 내 화면에만 그려진 획을 걷어 낸다
+        return true;
+      }
+      d.bytes += strokeBytes;
       layer.strokes.push(stroke);
       scheduleDrawPersist(ctx.room.id);
       broadcastDraw(ctx.room.id, { type: "draw:stroke", roomId: ctx.room.id, layerId: layer.id, stroke }, client.id);
@@ -3630,7 +3669,16 @@ function handleDrawMessage(client, message) {
         const s = sanitizeStroke(raw, raw && raw.by ? String(raw.by).slice(0, 64) : client.userId);
         if (s) cleaned.push(s);
       }
+      const prev = layer.strokes;
       layer.strokes = cleaned;
+      d.bytes = 0; // 통째로 바뀌었으니 다시 잰다
+      if (!drawDocFits(d, 0)) {
+        layer.strokes = prev;
+        d.bytes = 0;
+        send(client, { type: "draw-error", message: "그림 용량이 가득 차 변경하지 못했습니다." });
+        send(client, { type: "draw:layer-replace", roomId: ctx.room.id, layerId: layer.id, strokes: prev }); // 내 화면을 서버 상태로 되돌린다
+        return true;
+      }
       scheduleDrawPersist(ctx.room.id);
       broadcastDraw(ctx.room.id, { type: "draw:layer-replace", roomId: ctx.room.id, layerId: layer.id, strokes: cleaned }, client.id);
       return true;
@@ -3724,7 +3772,7 @@ function scheduleTablePersist(roomId) {
   if (!d || d.saveTimer) return;
   d.saveTimer = setTimeout(() => {
     d.saveTimer = 0;
-    store.saveTable(roomId, d.doc);
+    safePersist("화이트보드", () => store.saveTable(roomId, d.doc));
   }, TABLE_PERSIST_DEBOUNCE);
 }
 

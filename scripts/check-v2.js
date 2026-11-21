@@ -184,7 +184,7 @@ const checks = [
   [html.includes("statSecurity") && app.includes("updateSecurityStatus"), "secure context status view exists"],
   [server.includes("secure: Boolean(tlsOptions)") && server.includes("protocol:"), "server exposes TLS status"],
   [!server.includes("openssl\", [") && server.includes('crypto.sign("sha256", tbs, privateKey)'), "self-signed cert is generated in pure Node (works on Windows without openssl)"],
-  [server.includes('process.on("SIGTERM", shutdown)') && /function shutdown\(\)[\s\S]*?flushMemoPersist[\s\S]*?flushDrawPersist[\s\S]*?store\.saveTable[\s\S]*?process\.exit\(0\)/.test(server), "server flushes debounced saves before exiting"],
+  [server.includes('process.on("SIGTERM", () => shutdown())') && /function shutdown\(code = 0\)[\s\S]*?flushMemoPersist[\s\S]*?flushDrawPersist[\s\S]*?store\.saveTable[\s\S]*?process\.exit\(code\)/.test(server), "server flushes debounced saves before exiting"],
   [server.includes('process.on("disconnect", shutdown)') && server.includes("function handleHostRequest") && server.includes("return user && !user.isAdmin ? user : null"), "host IPC never touches admin accounts"],
   [server.includes('process.env.ALLOW_SIGNUP !== "0"') && server.includes("if (!ALLOW_SIGNUP)"), "server can close signups"],
   [dataStore.includes("process.env.ACCORD_DATA_DIR") && /function listHostUsers\(\) \{[\s\S]*?\}\)\);/.exec(dataStore)?.[0].match(/lastIp|connLog|email|passwordHash/) === null, "data dir is overridable and host user list leaves out IP/logs/email"],
@@ -794,6 +794,14 @@ const reviews = [
       return fns.writes() === 0 && fns.getUserByToken("constructor") === null && fns.getUserByToken("toString") === null;
     } catch { return false; }
   })(), "세션 저장소가 상속 속성 이름을 토큰으로 받지 않는다 (runtime)"],
+  [/function removeClient\(client\) \{[\s\S]*?safePersist\("접속 기록"/.test(server)
+    && /d\.saveTimer = 0;\n\s*safePersist\("메모"/.test(server) && /d\.saveTimer = 0;\n\s*saveDrawDoc\(roomId, d\)/.test(server)
+    && /d\.saveTimer = 0;\n\s*safePersist\("화이트보드"/.test(server) && /s\.saveTimer = 0;\n\s*safePersist\("통계"/.test(server)
+    && /process\.on\("uncaughtException"[\s\S]*?shutdown\(1\);\s*process\.exit\(1\)/.test(server),
+    "연결 종료·저장 타이머의 저장 실패가 프로세스를 죽이지 않는다"],
+  [/case "draw:stroke"[\s\S]*?if \(!drawDocFits\(d, strokeBytes\)\)/.test(server) && /case "draw:layer-replace"[\s\S]*?if \(!drawDocFits\(d, 0\)\)/.test(server)
+    && /function saveDrawDoc\([\s\S]*?broadcastDraw\(roomId, \{ type: "draw-error"/.test(server),
+    "그림판은 용량 한도를 적용 전에 검사하고 저장 실패를 방에 알린다"],
 ];
 
 for (const [ok, label] of reviews) {
