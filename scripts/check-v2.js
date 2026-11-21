@@ -806,6 +806,9 @@ const reviews = [
   [/fs\.writeFileSync\(tmp, JSON\.stringify\(value, null, 2\), \{ mode: 0o600 \}\)/.test(dataStore) && dataStore.includes("fs.chmodSync(DATA_DIR, 0o700)")
     && /function authenticate\([^)]*\) \{[\s\S]*?if \(!user\) \{[\s\S]*?verifyPassword\(password, dummyPasswordHash\)/.test(dataStore),
     "데이터 파일은 소유자만 읽고, 없는 아이디도 해시 검사를 거친다"],
+  [/function deleteChannel\([\s\S]*?deleteRoomTable\(room\.id\); deleteRoomAi\(room\.id\)[\s\S]*?delete keys\[channelId\]/.test(dataStore)
+    && /case "channel:remove-room"[\s\S]*?discardRoomState\(message\.roomId\)/.test(server) && /case "channel:delete"[\s\S]*?discardRoomState\(room\.id\)/.test(server),
+    "채널·방을 지우면 화이트보드·AI 문서·API 키까지 지우고 보던 문서를 저장 없이 버린다"],
 ];
 
 for (const [ok, label] of reviews) {

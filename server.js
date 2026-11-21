@@ -1532,7 +1532,7 @@ function handleChannelMessage(client, message) {
         }
         const memberIds = channel.members.slice();
         // 채널 방들의 실시간 접속 종료
-        for (const room of channel.rooms) evictRoom(room.id);
+        for (const room of channel.rooms) { evictRoom(room.id); discardRoomState(room.id); }
         store.deleteChannel(message.channelId);
         for (const c of clients.values()) {
           if (c.userId && memberIds.includes(c.userId)) sendChannels(c);
@@ -1584,6 +1584,7 @@ function handleChannelMessage(client, message) {
         const r = store.removeRoom(message.channelId, message.roomId);
         if (r.error) return channelError(client, r.error);
         evictRoom(message.roomId);
+        discardRoomState(message.roomId);
         notifyChannelMembers(message.channelId);
         return true;
       });
@@ -1916,6 +1917,23 @@ function notifyAdmins(exceptClientId = "") {
 }
 
 // 특정 통화방의 모든 접속자를 강제로 내보낸다(방 삭제/채널 삭제 시).
+// 지운 방을 보던 연결과 메모리 문서를 저장 없이 버린다. 남겨 두면 보기를 정리할 때의 저장·통계가 방금 지운 파일을 다시 만든다.
+function discardRoomState(roomId) {
+  for (const c of clients.values()) {
+    c.memoRooms.delete(roomId);
+    if (c.drawRoomId === roomId) { c.drawRoomId = ""; c.drawJoinedAt = 0; }
+    if (c.tableRoomId === roomId) { c.tableRoomId = ""; c.tableJoinedAt = 0; c.tableCursor = null; }
+    if (c.chatRoomId === roomId) { c.chatRoomId = ""; c.chatJoinedAt = 0; }
+    if (c.aiRoomId === roomId) c.aiRoomId = "";
+  }
+  for (const docs of [memoDocs, drawDocs, tableDocs, statsCache]) {
+    const d = docs.get(roomId);
+    if (d?.saveTimer) clearTimeout(d.saveTimer);
+    docs.delete(roomId);
+  }
+  aiDrafts.delete(roomId);
+}
+
 function evictRoom(roomId) {
   const room = rooms.get(roomId);
   if (!room) return;
@@ -3801,7 +3819,7 @@ function leaveTable(client) {
   const d = tableDocs.get(roomId);
   if (!d) return;
   if (d.saveTimer) clearTimeout(d.saveTimer);
-  store.saveTable(roomId, d.doc);
+  safePersist("화이트보드", () => store.saveTable(roomId, d.doc));
   tableDocs.delete(roomId); // 아무도 안 보면 메모리에서 내림(다음 open 시 파일에서 재적재)
 }
 

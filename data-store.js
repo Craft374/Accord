@@ -1384,12 +1384,14 @@ function renameChannel(channelId, name) {
 function deleteChannel(channelId) {
   const channel = getChannel(channelId);
   if (channel) {
-    for (const room of channel.rooms) { deleteRoomMessages(room.id); deleteRoomMemo(room.id); deleteRoomDraw(room.id); deleteRoomStats(room.id); }
+    for (const room of channel.rooms) { deleteRoomMessages(room.id); deleteRoomMemo(room.id); deleteRoomDraw(room.id); deleteRoomTable(room.id); deleteRoomAi(room.id); deleteRoomStats(room.id); }
     // 채널의 커스텀 이모지·공유 글꼴 파일도 서버 저장소에서 정리한다.
     for (const e of emojisOf(channel)) deleteUpload(e.url);
     for (const f of fontsOf(channel)) deleteUpload(f.url);
   }
   deleteChannelLog(channelId);
+  const keys = loadAiKeys(); // 채널 AI API 키도 함께 지운다
+  if (Object.hasOwn(keys, channelId)) { delete keys[channelId]; writeJsonAtomic(AI_KEYS_FILE, keys); }
   const before = channelsDb.channels.length;
   channelsDb.channels = channelsDb.channels.filter((c) => c.id !== channelId);
   if (channelsDb.channels.length !== before) persistChannels();
