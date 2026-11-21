@@ -16,7 +16,9 @@ const REQUEST_TIMEOUT_MS = 8000;
 const MODES = {
   basic: {}, // 기본: 같은 네트워크, 또는 공유기 포트포워딩
   link: { HOST: "127.0.0.1", ACCORD_TUNNEL: "1" }, // 인터넷 링크: Cloudflare 임시 터널. 포트포워딩 없이 링크로만 들어온다
-  campus: { NODE_TLS_REJECT_UNAUTHORIZED: "0" }, // 학교·회사망: 인증서를 바꿔치는 망이라 서버의 바깥 연결(링크 미리보기·AI) 인증서 검사를 끈다
+  // 학교·회사망: 인증서를 바꿔치는 망이라 링크 미리보기만 인증서 검사를 끈다. AI 호출은 API 키가 실리므로 늘 검사한다
+  // (막히면 망의 루트 인증서를 NODE_EXTRA_CA_CERTS 로 지정해 서버를 띄운다).
+  campus: { ACCORD_INSECURE_LINK_PREVIEW: "1" },
 };
 
 // 기본 실행기(CLI): Node 로 fork 해서 IPC 로 이야기한다.

@@ -50,6 +50,8 @@ const AUTH_WINDOW_MS = 60 * 1000;          // 인증 시도 집계 창
 const LINK_PREVIEW_HOSTS = new Set(["klipy.com", "www.klipy.com", "tenor.com", "www.tenor.com", "giphy.com", "www.giphy.com"]);
 const LINK_PREVIEW_MAX_BYTES = 512 * 1024;
 const LINK_PREVIEW_TIMEOUT_MS = 4000;
+// 학교·회사망 모드: 링크 미리보기 요청만 인증서 검사를 끈다(전역 NODE_TLS_REJECT_UNAUTHORIZED=0 은 AI 호출의 API 키까지 노출시킨다).
+const LINK_PREVIEW_INSECURE = process.env.ACCORD_INSECURE_LINK_PREVIEW === "1";
 // 로그인 전(pre-auth)에 허용하는 메시지 타입. 그 외는 로그인해야 처리한다.
 const PRE_AUTH_TYPES = new Set(["register", "login", "auth-token", "logout", "client-log"]);
 // 로그인 브라우저 연결의 Origin 검증에 추가로 허용할 오리진(쉼표 구분, 예: 리버스 프록시 도메인).
@@ -4192,7 +4194,7 @@ function fetchLinkPreviewImage(res, rawUrl) {
   }
   const upstreamReq = https.get(
     target,
-    { timeout: LINK_PREVIEW_TIMEOUT_MS, headers: { "user-agent": "Mozilla/5.0 (compatible; AccordLinkPreview/1.0)" } },
+    { timeout: LINK_PREVIEW_TIMEOUT_MS, rejectUnauthorized: !LINK_PREVIEW_INSECURE, headers: { "user-agent": "Mozilla/5.0 (compatible; AccordLinkPreview/1.0)" } },
     (upstream) => {
       if (upstream.statusCode !== 200) {
         upstream.resume();
