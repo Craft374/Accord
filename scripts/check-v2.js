@@ -720,6 +720,22 @@ const reviews = [
       && css.includes(".eyebrow-link"),
     "official homepage link sits beside the version label, not inside it",
   ],
+  // ===== 보안 감사(2026-11-16) 수정 회귀 방지 =====
+  [(() => {
+    // 형식이 틀린 memo:op 가 transform 을 무한 루프에 빠뜨려 서버를 멈췄다 — 검증 함수가 거르고, 걸러지지 않아도 루프가 끝나야 한다.
+    try {
+      const OT = require("../public/ot-text.js");
+      const bad = [[{}], [[1, 2]], [0], [""], [1.5], ["1"].map(Number).concat([NaN]), [1, null], "abc", null];
+      const good = [[], [3, "a", -2], ["x"], [-1]];
+      if (!bad.every((op) => !OT.isValidOp(op)) || !good.every((op) => OT.isValidOp(op)) || OT.isValidOp([3, "1"]) !== true) return false;
+      let threw = false;
+      try { OT.transform([{}], ["abc"], "right"); OT.transform([{}], [2, -1], "right"); } catch { threw = true; }
+      return threw && OT.opSpan([2, "ab", -3]) === 5;
+    } catch { return false; }
+  })(), "ot-text isValidOp 이 잘못된 op 를 거르고 잘못된 op 의 transform 이 끝난다 (runtime)"],
+  [/case "memo:op"[\s\S]*?ot\.isValidOp\(o\)[\s\S]*?ot\.opSpan\(o\) > d\.text\.length[\s\S]*?store\.MEMO_MAX_LEN/.test(server)
+    && /case "table:text"[\s\S]*?ot\.isValidOp\(o\)/.test(server),
+    "memo:op·table:text 가 op 를 검증하고 메모 길이 한도를 적용 전에 확인한다"],
 ];
 
 for (const [ok, label] of reviews) {

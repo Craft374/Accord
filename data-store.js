@@ -2348,6 +2348,7 @@ module.exports = {
   getMemo,
   saveMemo,
   deleteRoomMemo,
+  MEMO_MAX_LEN,
   // 그림판
   getDraw,
   saveDraw,

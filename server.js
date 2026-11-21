@@ -3246,14 +3246,25 @@ function handleMemoMessage(client, message) {
       }
       const d = getMemoDoc(ctx.room.id);
       let o = message.ops;
+      // 받을 수 없는 op — 보낸 사람을 서버 상태로 되돌린다(잘라 적용하면 서로 어긋난다).
+      const resync = (text) => {
+        send(client, { type: "memo-error", message: text });
+        send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: d.history.length, cursors: [...d.cursors.values()].filter((cur) => cur.clientId !== client.id), font: d.font });
+      };
       if (!Array.isArray(o)) return true;
       o = o.map((part) => (typeof part === "string" ? normalizeMemoNewlines(part) : part));
+      // 형식이 틀린 op 는 transform 을 무한 루프에 빠뜨려 서버 전체를 멈출 수 있다 — 적용 전에 거른다.
+      if (!ot.isValidOp(o)) { resync("동기화 오류가 발생했습니다."); return true; }
       const baseRev = Math.max(0, Math.min(d.history.length, Number(message.rev) || 0));
       try {
         for (let i = baseRev; i < d.history.length; i++) o = ot.transform(o, d.history[i], "right");
+        if (ot.opSpan(o) > d.text.length) throw new Error("문서 길이를 넘는 op");
+        // 저장 한도(초과분은 저장 때 잘려 사라진다)를 넘기는 편집은 받지 않는다. 지우는 편집은 늘 받는다.
+        const nextLen = d.text.length + o.reduce((n, c) => n + (typeof c === "string" ? c.length : c < 0 ? c : 0), 0);
+        if (nextLen > store.MEMO_MAX_LEN && nextLen > d.text.length) { resync("메모가 너무 깁니다. 더 이상 늘릴 수 없습니다."); return true; }
         commitMemoOp(d, o, client.id);
       } catch (err) {
-        send(client, { type: "memo-error", message: "동기화 오류가 발생했습니다. 새로고침 해주세요." });
+        resync("동기화 오류가 발생했습니다.");
         return true;
       }
       const rev = d.history.length;
@@ -3845,12 +3856,10 @@ function handleTableMessage(client, message) {
       const history = d.texts.get(item.id) || [];
       const baseRev = Math.max(0, Math.min(history.length, Number(message.rev) || 0));
       let o = Array.isArray(message.ops) ? message.ops.map((c) => (typeof c === "string" ? normalizeMemoNewlines(c) : c)) : null;
-      const valid = (op) => Array.isArray(op) && op.every((c) => (typeof c === "string" && c) || (Number.isInteger(c) && c !== 0));
       let text = null;
-      if (valid(o)) {
+      if (ot.isValidOp(o)) {
         for (let i = baseRev; i < history.length; i++) o = ot.transform(o, history[i], "right");
-        const span = o.reduce((n, c) => n + (typeof c === "string" ? 0 : Math.abs(c)), 0);
-        if (span <= item.text.length) text = ot.apply(item.text, o);
+        if (ot.opSpan(o) <= item.text.length) text = ot.apply(item.text, o);
       }
       if (text === null || text.length > store.TABLE_NOTE_TEXT_MAX) {
         sendTableState(client, roomId); // 받을 수 없는 op — 잘라 내면 서로 어긋나니 보낸 사람을 서버 상태로 되돌린다

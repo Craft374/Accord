@@ -49,6 +49,8 @@
           return s;
         }
         const total = Math.abs(c);
+        // 숫자가 아닌 컴포넌트면 위치가 안 늘어 transform 이 영원히 돈다 — 예외로 끊는다.
+        if (!(total > 0) || !Number.isFinite(total)) throw new Error("잘못된 op 컴포넌트");
         const avail = total - off;
         const t = n == null ? avail : Math.min(n, avail);
         off += t;
@@ -93,6 +95,16 @@
       }
     }
     return res;
+  }
+
+  // 서버가 받은 op 검증: 배열이고 각 원소가 비어 있지 않은 문자열이거나 0이 아닌 정수.
+  function isValidOp(op) {
+    return Array.isArray(op) && op.every((c) => (typeof c === "string" && c !== "") || (Number.isSafeInteger(c) && c !== 0));
+  }
+
+  // op 가 건드리는(유지·삭제) 글자 수. 문서 길이를 넘으면 그 문서에 적용할 수 없는 op 다.
+  function opSpan(op) {
+    return op.reduce((n, c) => n + (typeof c === "string" ? 0 : Math.abs(c)), 0);
   }
 
   // 두 텍스트의 차이를 하나의 op로. (공통 접두/접미 + 가운데 삭제/삽입)
@@ -143,7 +155,7 @@
     return result;
   }
 
-  const OT = { apply, transform, fromDiff, fromChanges, transformCursor };
+  const OT = { apply, transform, fromDiff, fromChanges, transformCursor, isValidOp, opSpan };
   if (typeof module !== "undefined" && module.exports) module.exports = OT;
   if (root) root.OTText = OT;
 })(typeof window !== "undefined" ? window : null);
