@@ -809,6 +809,23 @@ const reviews = [
   [/function deleteChannel\([\s\S]*?deleteRoomTable\(room\.id\); deleteRoomAi\(room\.id\)[\s\S]*?delete keys\[channelId\]/.test(dataStore)
     && /case "channel:remove-room"[\s\S]*?discardRoomState\(message\.roomId\)/.test(server) && /case "channel:delete"[\s\S]*?discardRoomState\(room\.id\)/.test(server),
     "채널·방을 지우면 화이트보드·AI 문서·API 키까지 지우고 보던 문서를 저장 없이 버린다"],
+  [(() => {
+    // :name: 치환이 href 안까지 들어가 속성을 끊었고, 일반 객체 맵이라 :constructor: 도 치환됐다.
+    try {
+      const pick = (name) => app.match(new RegExp(`function ${name}\\b[\\s\\S]*?\\n\\}`))?.[0];
+      const fns = new Function(`const escapeHtmlText = (v) => String(v).replace(/"/g, "&quot;");
+        ${pick("replaceCustomEmoji")}\n${pick("emojiMapOf")}\nreturn { replaceCustomEmoji, emojiMapOf };`)();
+      const map = fns.emojiMapOf({ emojis: [{ name: "smile", url: "/uploads/s.png" }] });
+      const link = fns.replaceCustomEmoji('<a href="https://x.com/:smile:" target="_blank" rel="noopener">go :smile:</a>', map);
+      return link.startsWith('<a href="https://x.com/:smile:" target="_blank" rel="noopener">go <img')
+        && fns.replaceCustomEmoji(":constructor: :toString:", map) === ":constructor: :toString:";
+    } catch { return false; }
+  })(), "커스텀 이모지는 태그 밖 글자만 바꾸고 상속 속성 이름을 이모지로 보지 않는다 (runtime)"],
+  [/function renderMarkdown\([^)]*\) \{[\s\S]{0,300}\.replace\(\/\[\\u0000-\\u0002\]\/g, ""\)/.test(app)
+    && /const blk = codeMatch && codeBlocks\[Number\(codeMatch\[1\]\)\];\s*if \(blk\)/.test(app)
+    && (app.match(/\(https\?:\\\/\\\/\[\^\\s\)\\u0001\\u0002\]\+\)/g) || []).length >= 2
+    && /function inlineChat\([^)]*\) \{\n[^\n]*\.replace\(\/\[\\u0000-\\u0002\]\/g, ""\)/.test(app),
+    "마크다운 렌더러가 자리표시자 문자를 입력에서 지우고 링크 주소에 삼키지 않는다"],
 ];
 
 for (const [ok, label] of reviews) {

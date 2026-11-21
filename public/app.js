@@ -11754,7 +11754,7 @@ function renderChatBlocks(text, map, mentionIds) {
 // 채팅용 인라인 서식(굵게/기울임/취소선/인라인코드/링크/커스텀 이모지).
 // inlineMarkdown 은 이미 이스케이프된 문자열을 받도록 설계돼 있어 먼저 escape 한다(XSS 안전).
 function inlineChat(str, map, mentionIds) {
-  const protectedMentions = protectChatMentions(str, mentionIds);
+  const protectedMentions = protectChatMentions(String(str || "").replace(/[\u0000-\u0002]/g, ""), mentionIds); // 자리표시자 문자 위조 방지
   let out = inlineMarkdown(escapeHtmlText(protectedMentions.text));
   out = replaceCustomEmoji(out, map);
   out = out.replace(/\u0002MENTION(\d+)\u0002/g, (whole, index) => protectedMentions.html[Number(index)] || whole);
@@ -11922,11 +11922,12 @@ function handleChatMentionKeydown(event) {
 // :name: 토큰을 커스텀 이모지 이미지로 치환(코드/링크 자리표시자는 건드리지 않음).
 function replaceCustomEmoji(html, map) {
   if (!map) return html;
-  return html.replace(/:([a-zA-Z0-9_+-]{1,32}):/g, (whole, name) => {
+  // 태그 바깥 글자만 바꾼다 — 링크 주소(href) 안의 :name: 을 바꾸면 속성이 끊겨 target·rel 이 빠진다.
+  return html.split(/(<[^>]*>)/).map((part, i) => (i % 2 ? part : part.replace(/:([a-zA-Z0-9_+-]{1,32}):/g, (whole, name) => {
     const url = map[name];
     if (!url) return whole;
     return `<img class="chat-emoji" src="${escapeHtmlText(url)}" alt=":${escapeHtmlText(name)}:" title=":${escapeHtmlText(name)}:" draggable="false" />`;
-  });
+  }))).join("");
 }
 
 // 이모지만 있는 메시지인지(디스코드식 "점보 이모지" 판정). 텍스트가 섞이면 false.
@@ -11953,7 +11954,7 @@ function activeChatEmojiMap() {
   return emojiMapOf(ch);
 }
 function emojiMapOf(channel) {
-  const map = {};
+  const map = Object.create(null); // :constructor: 같은 상속 속성 이름이 이모지로 잡히지 않게
   for (const e of (channel?.emojis || [])) if (e && e.name && e.url) map[e.name] = e.url;
   return map;
 }
@@ -17618,7 +17619,8 @@ function escapeHtmlText(str) {
 }
 
 function renderMarkdown(src, foldSet = null) {
-  const rawSrc = String(src || "").replace(/\r\n?/g, "\n");
+  // \u0000~\u0002 는 렌더러 자리표시자 문자다. 입력에 섞이면 없는 코드블록을 가리켜 렌더링이 터지거나 링크 속성이 깨진다.
+  const rawSrc = String(src || "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0002]/g, "");
   // 1) 코드펜스(``` 또는 ```lang)를 먼저 빼내 보호. 언어 태그가 있으면 구문 강조에 쓴다.
   const codeBlocks = [];
   let text = rawSrc.replace(
@@ -17665,8 +17667,8 @@ function renderMemoBlocks(lines, codeBlocks, counters, foldSet) {
     const line = coloredLine.text;
     const blockColor = coloredLine.color;
     const codeMatch = line.match(/^ CODE(\d+) $/);
-    if (codeMatch) {
-      const blk = codeBlocks[Number(codeMatch[1])];
+    const blk = codeMatch && codeBlocks[Number(codeMatch[1])];
+    if (blk) {
       const langTag = blk.lang ? `<span class="md-code-lang">${escapeHtmlText(blk.lang)}</span>` : "";
       html.push(`<pre class="md-code"${blk.lang ? ` data-lang="${escapeHtmlText(blk.lang)}"` : ""}>${langTag}<code>${highlightCode(blk.code, blk.lang)}</code></pre>`);
       continue;
@@ -17969,12 +17971,12 @@ function inlineMarkdown(str) {
       return `\u0001C${colors.length - 1}\u0001`;
     });
   // 이미지 ![alt](url "title")
-  out = out.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, alt, url, title) => {
+  out = out.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)\u0001\u0002]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, alt, url, title) => {
     links.push(`<img src="${url}" alt="${alt}"${title ? ` title="${title}"` : ""} loading="lazy" referrerpolicy="no-referrer" />`);
     return `\u0001L${links.length - 1}\u0001`;
   });
   // 명시적 링크 [text](url "title")
-  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, label, url, title) => {
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)\u0001\u0002]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (m, label, url, title) => {
     links.push(`<a href="${url}" target="_blank" rel="noopener"${title ? ` title="${title}"` : ""}>${label}</a>`);
     return `\u0001L${links.length - 1}\u0001`;
   });
