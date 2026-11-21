@@ -52,7 +52,8 @@ main() {
   printf '{}\n' > "$TUNNEL_CONFIG" || return 1
 
   echo "Accord 임시 외부 접속 서버를 시작합니다."
-  PORT="$SERVER_PORT" HOST=127.0.0.1 PUBLIC_HOST=localhost node scripts/start-https.js &
+  # ACCORD_TUNNEL=1: 모든 접속이 cloudflared(127.0.0.1)로 들어오므로 Cloudflare 가 붙인 방문자 IP 로 접속 제한을 센다.
+  PORT="$SERVER_PORT" HOST=127.0.0.1 PUBLIC_HOST=localhost ACCORD_TUNNEL=1 node scripts/start-https.js &
   SERVER_PID=$!
 
   local ready=0 attempt

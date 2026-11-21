@@ -775,6 +775,25 @@ const reviews = [
   [/case "channel:delete-role"[\s\S]*?refreshRoomAccess\(message\.channelId\)/.test(server)
     && /case "channel:set-manager"[\s\S]*?refreshRoomAccess\(message\.channelId, message\.userId\)/.test(server),
     "역할 삭제·대표자 해제 뒤 접근을 잃은 사람을 방에서 내보낸다"],
+  [/case "logout": \{[\s\S]{0,300}if \(!client\.userId\) return true;\s*if \(client\.authToken\) store\.destroySession\(client\.authToken\);/.test(server)
+    && /authRateLimited\(client, `change-password:\$\{client\.userId\}`\)/.test(server)
+    && /JSON\.stringify\(message\.data \?\? null\)\.length > MAX_SIGNAL_BYTES/.test(server)
+    && /for \(const raw of value\.slice\(0, 100\)\)/.test(server)
+    && /ACCORD_TUNNEL=1 node scripts\/start-https\.js/.test(fs.readFileSync("start-server-cloudflare.command", "utf8")),
+    "로그인 전 logout 무시·비밀번호 변경 시도 제한·시그널 크기·멘션 개수·Cloudflare 실제 IP 가 적용돼 있다"],
+  [(() => {
+    // sessions 가 일반 객체면 "constructor" 같은 토큰이 참으로 잡혀 매번 세션 파일을 다시 썼다.
+    try {
+      const pick = (name) => dataStore.match(new RegExp(`function ${name}\\b[\\s\\S]*?\\n\\}`))?.[0];
+      const decl = dataStore.match(/let sessions = .*\n/)?.[0];
+      const fns = new Function(`let writes = 0; const persistSessions = () => { writes++; }; const findById = (id) => (id ? { id } : null);
+        ${decl}${pick("getUserByToken")}\n${pick("destroySession")}
+        return { getUserByToken, destroySession, writes: () => writes };`)();
+      fns.destroySession("constructor");
+      fns.destroySession("__proto__");
+      return fns.writes() === 0 && fns.getUserByToken("constructor") === null && fns.getUserByToken("toString") === null;
+    } catch { return false; }
+  })(), "세션 저장소가 상속 속성 이름을 토큰으로 받지 않는다 (runtime)"],
 ];
 
 for (const [ok, label] of reviews) {

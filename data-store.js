@@ -44,7 +44,7 @@ const ROOM_LIMIT_MAX = 99;
 const ROOM_LAYOUT_MAX_DEPTH = 32;
 
 let db = { users: [], codeCounter: 0 };
-let sessions = {}; // token -> { userId, createdAt }
+let sessions = Object.create(null); // token -> { userId, createdAt }. 상속 속성(constructor 등)이 토큰으로 잡히지 않게 프로토타입 없음
 let channelsDb = { channels: [] };
 let dmThreads = []; // [{ id, users:[a,b], lastAt, lastText, lastFrom }]
 let uploadOwners = {}; // 파일명 -> 올린 userId
@@ -55,8 +55,8 @@ function init() {
   db = readJson(USERS_FILE, { users: [], codeCounter: 0 });
   if (!Array.isArray(db.users)) db.users = [];
   if (!Number.isFinite(db.codeCounter)) db.codeCounter = 0;
-  sessions = readJson(SESSIONS_FILE, {});
-  if (!sessions || typeof sessions !== "object") sessions = {};
+  const savedSessions = readJson(SESSIONS_FILE, {});
+  sessions = Object.assign(Object.create(null), savedSessions && typeof savedSessions === "object" ? savedSessions : {});
   channelsDb = readJson(CHANNELS_FILE, { channels: [] });
   if (!Array.isArray(channelsDb.channels)) channelsDb.channels = [];
   stripStaleMemberPerms();

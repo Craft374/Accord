@@ -33,6 +33,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 // 외부 공격(메모리 고갈·연결/메시지 폭주·브루트포스)에 대한 서버측 방어값.
 const MAX_MESSAGE_BYTES = 12 * 1024 * 1024; // WebSocket 단일 메시지 최대 크기(그림판 문서 8MB 여유 포함)
 const MAX_PRE_AUTH_MESSAGE_BYTES = 512 * 1024; // 로그인 전 메시지 최대 크기(가입 시 프로필 이미지 400KB 포함)
+const MAX_SIGNAL_BYTES = 256 * 1024; // 통화 시그널(SDP·ICE) 본문 최대 크기
 const MAX_MESSAGE_FRAGMENTS = 4096; // 한 메시지를 이루는 조각 프레임 수 상한(브라우저는 큰 메시지도 이보다 훨씬 적게 쪼갠다)
 const MAX_SEND_BUFFER_BYTES = 64 * 1024 * 1024; // 안 읽고 쌓아두는 클라이언트의 송신 대기 상한(메모리 고갈 방어, 멤버 프로필 이미지가 큰 채널 목록 여유 포함)
 const MAX_UPLOADS_PER_USER = 3;             // 사용자당 동시 업로드 수(업로드는 메모리에 모았다 저장한다)
@@ -756,7 +757,12 @@ function handleMessage(client, message) {
     const target = clients.get(String(message.target || ""));
     const signalKind = getSignalKind(message.data);
     if (!target || !client.roomId || target.roomId !== client.roomId) {
-      logServer(`signal target missing kind=${signalKind} target=${String(message.target || "")}`, client);
+      logServer(`signal target missing kind=${signalKind} target=${String(message.target || "").slice(0, 64)}`, client);
+      return;
+    }
+    // SDP·ICE 는 수십 KB 를 넘지 않는다. 큰 본문을 그대로 중계하면 상대의 송신 대기가 차서 서버가 그 연결을 끊는다.
+    if (JSON.stringify(message.data ?? null).length > MAX_SIGNAL_BYTES) {
+      logServer(`signal too large kind=${signalKind}`, client);
       return;
     }
     logServer(`signal kind=${signalKind} target=${target.id}`, client);
@@ -770,12 +776,13 @@ function handleMessage(client, message) {
 }
 
 // 로그인/회원가입 브루트포스 + scrypt CPU 소진 방어: IP당 창(window) 내 시도 상한.
-function authRateLimited(client) {
+// key 를 주면 IP 대신 그 키로 센다(예: 비밀번호 변경은 계정 기준).
+function authRateLimited(client, key = client.ip) {
   const now = Date.now();
-  let rec = authAttempts.get(client.ip);
+  let rec = authAttempts.get(key);
   if (!rec || now > rec.resetAt) {
     rec = { count: 0, resetAt: now + AUTH_WINDOW_MS };
-    authAttempts.set(client.ip, rec);
+    authAttempts.set(key, rec);
   }
   rec.count += 1;
   return rec.count > AUTH_ATTEMPT_MAX;
@@ -829,7 +836,10 @@ function handleAuthMessage(client, message) {
       return true;
     }
     case "logout": {
-      if (message.token) store.destroySession(message.token);
+      // 로그인 전 연결의 logout 은 할 일이 없다(매번 세션 파일 쓰기·전체 방송을 부르는 증폭 공격 통로였다).
+      // 남의 토큰을 지우지 못하게 이 연결이 쓰는 토큰만 폐기한다.
+      if (!client.userId) return true;
+      if (client.authToken) store.destroySession(client.authToken);
       leaveRoom(client, false);
       client.userId = "";
       client.authToken = "";
@@ -843,6 +853,11 @@ function handleAuthMessage(client, message) {
     case "change-password": {
       if (!client.userId) {
         send(client, { type: "auth-error", action: "change-password", message: "로그인이 필요합니다." });
+        return true;
+      }
+      // 틀린 현재 비밀번호마다 scrypt 가 돌아 이벤트 루프를 막고, 탈취한 세션으로 비밀번호를 추측할 수 있다 — 계정 기준으로 제한.
+      if (authRateLimited(client, `change-password:${client.userId}`)) {
+        send(client, { type: "auth-error", action: "change-password", message: "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요." });
         return true;
       }
       const result = store.changePassword(client.userId, message.oldPassword, message.newPassword, client.authToken);
@@ -2161,7 +2176,7 @@ function cleanChatMentions(channel, value, text) {
   if (!Array.isArray(value)) return [];
   const memberSet = new Set(members);
   const result = [];
-  for (const raw of value) {
+  for (const raw of value.slice(0, 100)) { // 같은 ID 를 수십만 개 넣어 정규식 검사를 반복시키지 못하게
     const id = String(raw || "");
     const user = memberSet.has(id) ? store.findById(id) : null;
     const name = String(user?.displayName || "");
