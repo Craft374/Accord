@@ -50,7 +50,9 @@ let dmThreads = []; // [{ id, users:[a,b], lastAt, lastText, lastFrom }]
 let uploadOwners = {}; // 파일명 -> 올린 userId
 
 function init() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  // 비밀번호 해시·세션 토큰·API 키가 든 폴더라 같은 PC 의 다른 사용자가 못 읽게 한다(윈도우에선 무시된다).
+  try { fs.chmodSync(DATA_DIR, 0o700); } catch {}
   lockDataDir();
   db = readJson(USERS_FILE, { users: [], codeCounter: 0 });
   if (!Array.isArray(db.users)) db.users = [];
@@ -102,7 +104,7 @@ function readJson(file, fallback) {
 
 function writeJsonAtomic(file, value) {
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -254,9 +256,15 @@ function createUser({ username, password, displayName, email, avatar, hostCreate
   return { user };
 }
 
+// 없는 아이디도 같은 시간이 걸리게 버리는 해시로 한 번 검사한다(응답 시간으로 아이디 존재를 알 수 없게).
+let dummyPasswordHash = "";
 function authenticate(username, password) {
   const user = findByUsername(username);
-  if (!user) return { error: "아이디 또는 비밀번호가 올바르지 않습니다." };
+  if (!user) {
+    if (!dummyPasswordHash) dummyPasswordHash = hashPassword(crypto.randomBytes(16).toString("hex"));
+    verifyPassword(password, dummyPasswordHash);
+    return { error: "아이디 또는 비밀번호가 올바르지 않습니다." };
+  }
   if (!verifyPassword(password, user.passwordHash)) {
     return { error: "아이디 또는 비밀번호가 올바르지 않습니다." };
   }

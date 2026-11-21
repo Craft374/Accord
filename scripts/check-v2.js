@@ -803,6 +803,9 @@ const reviews = [
   [/case "draw:stroke"[\s\S]*?if \(!drawDocFits\(d, strokeBytes\)\)/.test(server) && /case "draw:layer-replace"[\s\S]*?if \(!drawDocFits\(d, 0\)\)/.test(server)
     && /function saveDrawDoc\([\s\S]*?broadcastDraw\(roomId, \{ type: "draw-error"/.test(server),
     "그림판은 용량 한도를 적용 전에 검사하고 저장 실패를 방에 알린다"],
+  [/fs\.writeFileSync\(tmp, JSON\.stringify\(value, null, 2\), \{ mode: 0o600 \}\)/.test(dataStore) && dataStore.includes("fs.chmodSync(DATA_DIR, 0o700)")
+    && /function authenticate\([^)]*\) \{[\s\S]*?if \(!user\) \{[\s\S]*?verifyPassword\(password, dummyPasswordHash\)/.test(dataStore),
+    "데이터 파일은 소유자만 읽고, 없는 아이디도 해시 검사를 거친다"],
 ];
 
 for (const [ok, label] of reviews) {
