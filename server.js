@@ -1604,6 +1604,7 @@ function handleChannelMessage(client, message) {
       return creatorAction(client, message.channelId, () => {
         const r = store.setManager(message.channelId, message.userId, Boolean(message.value));
         if (r.error) return channelError(client, r.error);
+        refreshRoomAccess(message.channelId, message.userId); // 대표자에서 내려가면 못 보게 된 방에서 내보낸다
         notifyChannelMembers(message.channelId);
         return true;
       });
@@ -1667,6 +1668,7 @@ function handleChannelMessage(client, message) {
       return ownerAction(client, message.channelId, () => {
         const r = store.deleteRole(message.channelId, message.roleId);
         if (r.error) return channelError(client, r.error);
+        refreshRoomAccess(message.channelId); // 역할로만 들어갈 수 있던 방에 남은 사람을 내보낸다
         notifyChannelMembers(message.channelId);
         return true;
       });

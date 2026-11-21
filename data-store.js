@@ -59,6 +59,7 @@ function init() {
   if (!sessions || typeof sessions !== "object") sessions = {};
   channelsDb = readJson(CHANNELS_FILE, { channels: [] });
   if (!Array.isArray(channelsDb.channels)) channelsDb.channels = [];
+  stripStaleMemberPerms();
   const dm = readJson(DM_INDEX_FILE, []);
   dmThreads = Array.isArray(dm) ? dm : [];
   uploadOwners = readJson(UPLOAD_OWNERS_FILE, {});
@@ -600,8 +601,36 @@ function removeMember(channelId, userId) {
   if (channel.ownerId === userId) return { error: "창설자는 내보낼 수 없습니다." };
   channel.members = channel.members.filter((id) => id !== userId);
   channel.managers = (channel.managers || []).filter((id) => id !== userId);
+  stripUserPerms(channel, userId);
   persistChannels();
   return { channel };
+}
+
+// 채널을 떠난 사용자의 역할 소속·개별 권한·방별 권한을 지운다(남겨 두면 다시 들어올 때 되살아나고 강퇴 뒤에도 쓰인다).
+function stripUserPerms(channel, userId) {
+  let changed = false;
+  for (const role of rolesOf(channel)) {
+    if ((role.memberIds || []).includes(userId)) { role.memberIds = role.memberIds.filter((id) => id !== userId); changed = true; }
+  }
+  if (channel.userPerms && Object.hasOwn(channel.userPerms, userId)) { delete channel.userPerms[userId]; changed = true; }
+  for (const room of channel.rooms || []) {
+    if (room.perms && room.perms.users && Object.hasOwn(room.perms.users, userId)) { delete room.perms.users[userId]; changed = true; }
+  }
+  return changed;
+}
+
+// 예전 버전이 강퇴 때 남긴 비멤버 권한 항목을 시작할 때 한 번 정리한다.
+function stripStaleMemberPerms() {
+  let changed = false;
+  for (const channel of channelsDb.channels) {
+    const members = new Set(channel.members || []);
+    const ids = new Set();
+    for (const role of rolesOf(channel)) for (const id of role.memberIds || []) ids.add(id);
+    for (const id of Object.keys(channel.userPerms || {})) ids.add(id);
+    for (const room of channel.rooms || []) for (const id of Object.keys((room.perms && room.perms.users) || {})) ids.add(id);
+    for (const id of ids) if (!members.has(id) && stripUserPerms(channel, id)) changed = true;
+  }
+  if (changed) persistChannels();
 }
 
 function cleanRoomGroupName(value) {
@@ -1156,6 +1185,7 @@ function canAddEmoji(channelId, userId, isAdmin = false) {
   const channel = getChannel(channelId);
   if (!channel) return false;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "addEmoji")) return true;
   return rolesOf(channel).some((r) => roleCanAdd(r) && roleHasMember(r, userId));
 }
@@ -1164,6 +1194,7 @@ function canRemoveEmoji(channelId, userId, isAdmin = false) {
   const channel = getChannel(channelId);
   if (!channel) return false;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "removeEmoji")) return true;
   return rolesOf(channel).some((r) => roleCanRemove(r) && roleHasMember(r, userId));
 }
@@ -1173,6 +1204,7 @@ function canUseEmoji(channelId, userId, isAdmin = false) {
   if (!channel) return false;
   if (!channel.emojiUseRestricted) return true;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "useEmoji")) return true;
   return rolesOf(channel).some((r) => Boolean(r.useEmoji) && roleHasMember(r, userId));
 }
@@ -1182,6 +1214,7 @@ function canAttach(channelId, userId, isAdmin = false) {
   if (!channel) return false;
   if (!channel.attachRestricted) return true;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "attachFile")) return true;
   return rolesOf(channel).some((r) => Boolean(r.attachFile) && roleHasMember(r, userId));
 }
@@ -1193,6 +1226,7 @@ function canRenameRoom(channelId, userId, isAdmin = false) {
   const channel = getChannel(channelId);
   if (!channel) return false;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "renameRoom")) return true;
   return rolesOf(channel).some((r) => Boolean(r.renameRoom) && roleHasMember(r, userId));
 }
@@ -1201,6 +1235,7 @@ function canManageRooms(channelId, userId, isAdmin = false) {
   const channel = getChannel(channelId);
   if (!channel) return false;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "manageRooms")) return true;
   return rolesOf(channel).some((r) => Boolean(r.manageRooms) && roleHasMember(r, userId));
 }
@@ -1209,6 +1244,7 @@ function canManageFont(channelId, userId, isAdmin = false) {
   const channel = getChannel(channelId);
   if (!channel) return false;
   if (isChannelOwner(channelId, userId, isAdmin)) return true;
+  if (!channel.members.includes(userId)) return false; // 강퇴·탈퇴한 사람에게 남은 역할·개별 권한은 무효
   if (userPermGranted(channel, userId, "manageFont")) return true;
   return rolesOf(channel).some((r) => Boolean(r.manageFont) && roleHasMember(r, userId));
 }

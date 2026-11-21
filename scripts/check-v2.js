@@ -743,6 +743,38 @@ const reviews = [
   [/function finishAuth\([^)]*\) \{[\s\S]{0,200}if \(client\.userId && client\.userId !== user\.id\) leaveAllViews\(client\)/.test(server)
     && /function removeClient\(client\) \{[\s\S]*?leaveAllViews\(client\);/.test(server),
     "같은 연결에서 다른 계정으로 로그인하면 앞 계정의 방·통화 상태를 정리한다"],
+  [(() => {
+    // 강퇴 뒤에도 역할·개별 권한·방별 권한이 남아 비멤버가 방을 지울 수 있었다.
+    try {
+      const pick = (name) => dataStore.match(new RegExp(`(?:function|const) ${name}\\b[\\s\\S]*?\\n\\}`))?.[0];
+      const roleHas = dataStore.match(/const roleHasMember = .*\n/)?.[0];
+      const userPerm = dataStore.match(/const userPermGranted = .*\n/)?.[0];
+      const ch = {
+        id: "c", ownerId: "o", managers: [], members: ["o", "x", "y"],
+        roles: [{ id: "r", manageRooms: true, memberIds: ["x", "y"] }],
+        userPerms: { x: { renameRoom: true }, y: { renameRoom: true } },
+        rooms: [{ id: "a", perms: { users: { x: { access: true } } } }],
+      };
+      const fns = new Function("ch", `let persisted = 0;
+        const channelsDb = { channels: [ch] };
+        const getChannel = (id) => channelsDb.channels.find((c) => c.id === id) || null;
+        const persistChannels = () => { persisted++; };
+        const rolesOf = (c) => c.roles || (c.roles = []);
+        const isChannelOwner = (id, u, a) => a || getChannel(id).ownerId === u;
+        ${roleHas}${userPerm}${pick("removeMember")}\n${pick("stripUserPerms")}\n${pick("stripStaleMemberPerms")}\n${pick("canManageRooms")}\n${pick("canRenameRoom")}
+        return { removeMember, stripStaleMemberPerms, canManageRooms, canRenameRoom, persisted: () => persisted };`)(ch);
+      fns.removeMember("c", "x");
+      const cleared = !ch.roles[0].memberIds.includes("x") && !("x" in ch.userPerms) && !("x" in ch.rooms[0].perms.users);
+      ch.members = ch.members.filter((id) => id !== "y"); // 예전 버전처럼 멤버만 빠지고 권한이 남은 상태
+      const stale = fns.canManageRooms("c", "y") === false && fns.canRenameRoom("c", "y") === false;
+      fns.stripStaleMemberPerms();
+      return cleared && stale && !ch.roles[0].memberIds.includes("y") && !("y" in ch.userPerms)
+        && fns.canManageRooms("c", "o") && fns.canManageRooms("c", "z", true);
+    } catch { return false; }
+  })(), "강퇴하면 역할·개별·방별 권한이 지워지고 비멤버의 채널 권한은 거부된다 (runtime)"],
+  [/case "channel:delete-role"[\s\S]*?refreshRoomAccess\(message\.channelId\)/.test(server)
+    && /case "channel:set-manager"[\s\S]*?refreshRoomAccess\(message\.channelId, message\.userId\)/.test(server),
+    "역할 삭제·대표자 해제 뒤 접근을 잃은 사람을 방에서 내보낸다"],
 ];
 
 for (const [ok, label] of reviews) {
