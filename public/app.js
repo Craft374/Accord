@@ -3203,12 +3203,20 @@ async function startAndroidSoundShare(options = {}) {
     node.connect(destination);
 
     const pcmPort = await requestAndroidCapture("sound", { type: "soundStart" });
-    pcmPort.onmessage = (event) => {
-      const text = atob(event.data);
-      const bytes = new Uint8Array(text.length);
-      for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
-      node.port.postMessage({ type: "pcm", pid: 0, data: bytes.buffer }, [bytes.buffer]);
-    };
+    // 포트를 워클릿(오디오 스레드)에 직결한다. 페이지 메인 스레드를 거치면 앱을 내렸거나 화면이 바쁠 때
+    // 조각이 몰려 와 끊김·건너뜀이 생기고, 그 고르지 않은 송출을 받는 쪽 지터 버퍼가 늘였다 줄였다 한다.
+    try {
+      node.port.postMessage({ type: "port", port: pcmPort }, [pcmPort]);
+      logClientEvent("sound-share-path", "android worklet-port");
+    } catch {
+      logClientEvent("sound-share-path", "android main-thread");
+      pcmPort.onmessage = (event) => {
+        const text = atob(event.data);
+        const bytes = new Uint8Array(text.length);
+        for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
+        node.port.postMessage({ type: "pcm", pid: 0, data: bytes.buffer }, [bytes.buffer]);
+      };
+    }
     state.programAudioProcess = {
       context,
       destination,

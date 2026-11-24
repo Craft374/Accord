@@ -469,6 +469,17 @@ const reviews = [
     } catch { return false; }
   })(), "memoOpDelta counts inserted/deleted chars and inserted lines correctly (runtime)"],
   [(() => {
+    // 워클릿에는 atob 이 없어 Android 사운드 공유 PCM(base64)을 직접 푼다 — Buffer 결과와 같은지 실제로 돌려 본다.
+    try {
+      const src = programWorklet.slice(programWorklet.indexOf("const BASE64_VALUES"), programWorklet.indexOf("class PidQueue"));
+      const decode = new Function(`${src}\nreturn decodeBase64;`)();
+      return [0, 1, 2, 3, 7680].every((size) => {
+        const bytes = Buffer.from(Array.from({ length: size }, (_, index) => (index * 37 + 11) & 255));
+        return Buffer.compare(Buffer.from(decode(bytes.toString("base64"))), bytes) === 0;
+      });
+    } catch { return false; }
+  })(), "program audio worklet decodes android base64 PCM like Buffer (runtime)"],
+  [(() => {
     // AI방: 저장 메시지 -> Gemini contents 변환. 최근 N개만, 화자 이름 접두, model 역할 유지, 빈/이상 항목 제외.
     try {
       const src = dataStore.match(/function toGeminiContents\(messages, limit = 20\) \{[\s\S]*?\n\}/);

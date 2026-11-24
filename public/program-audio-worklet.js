@@ -3,6 +3,30 @@
 //  1) 직결 포트: 메인 프로세스 MessagePort가 오디오 스레드에 직접 전달(권장) —
 //     렌더러 메인 스레드가 바빠도 밀리지 않는다.
 //  2) 폴백: 노드 port를 통한 렌더러 경유 전달.
+// Android 앱 사운드 공유는 직결 포트로 base64 문자열(48kHz 스테레오 float32)이 온다 — 워클릿엔 atob 이 없어 직접 푼다.
+const BASE64_VALUES = new Uint8Array(128);
+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".split("").forEach((char, index) => {
+  BASE64_VALUES[char.charCodeAt(0)] = index;
+});
+
+function decodeBase64(text) {
+  let end = text.length;
+  while (end && text[end - 1] === "=") end -= 1;
+  const bytes = new Uint8Array((end * 3) >> 2);
+  let value = 0;
+  let bits = 0;
+  let index = 0;
+  for (let i = 0; i < end; i += 1) {
+    value = ((value << 6) | BASE64_VALUES[text.charCodeAt(i) & 127]) & 0xffffff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[index++] = (value >> bits) & 255;
+    }
+  }
+  return bytes;
+}
+
 class PidQueue {
   constructor(channels) {
     this.channels = channels;
@@ -114,6 +138,10 @@ class VoiceProgramAudioProcessor extends AudioWorkletProcessor {
         this.directPort?.close?.();
         this.directPort = data.port;
         this.directPort.onmessage = (event) => handleMessage(event.data);
+        return;
+      }
+      if (typeof data === "string") {
+        this.handlePcm({ pid: 0, data: decodeBase64(data) });
         return;
       }
       this.handlePcm(data);
