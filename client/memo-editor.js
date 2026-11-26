@@ -277,7 +277,11 @@ class FoldWidget extends WidgetType {
     this.fold = fold;
     this.collapsed = collapsed;
   }
-  eq(other) { return other.fold.key === this.fold.key && other.collapsed === this.collapsed; }
+  // from/to 도 비교한다 — key 만 보면 하위 항목이 길어져도 옛 버튼 DOM(옛 범위를 쥔 클릭 핸들러)이 재사용돼 꼬리가 안 접혔다.
+  eq(other) {
+    return other.fold.key === this.fold.key && other.fold.from === this.fold.from && other.fold.to === this.fold.to &&
+      other.collapsed === this.collapsed;
+  }
   toDOM(view) {
     const button = document.createElement("button");
     button.type = "button";
@@ -312,13 +316,43 @@ class TableWidget extends WidgetType {
     this.html = html;
   }
   eq(other) { return other.html === this.html; }
-  toDOM() {
+  toDOM(view) {
     const wrap = document.createElement("div");
     wrap.className = "cm-live-table";
     wrap.innerHTML = this.html;
+    // atomic 블록 위젯이라 그냥 클릭하면 커서가 안으로 못 들어간다 → 누른 칸의 원문 위치로 커서를 옮겨 편집을 시작한다.
+    wrap.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.target.closest("a") || view.state.readOnly) return;
+      event.preventDefault();
+      view.dispatch({ selection: { anchor: tableCellPos(view, wrap, event.target) }, scrollIntoView: true });
+      // 체크박스·접기와 달리 여기선 편집이 목적이라 터치에서도 포커스해 키보드를 올린다.
+      view.focus();
+    });
     return wrap;
   }
   ignoreEvent() { return true; }
+}
+
+// 렌더된 표의 칸 → 원문 위치. 머리행은 첫 줄, 본문 행은 구분줄("| --- |")을 건너뛰어 index+1 번째 줄,
+// 줄 안에선 (칸 번호)번째 칸 구분자 '|' 바로 뒤. 매핑이 안 되면 그 줄(또는 표) 시작으로 둔다.
+function tableCellPos(view, wrap, target) {
+  const start = view.posAtDOM(wrap);
+  const cell = target.closest("td, th");
+  const row = cell?.parentElement;
+  if (!cell || !row || row.rowIndex < 0) return start;
+  const doc = view.state.doc;
+  const lineNumber = doc.lineAt(start).number + (row.rowIndex === 0 ? 0 : row.rowIndex + 1);
+  if (lineNumber > doc.lines) return start;
+  const line = doc.line(lineNumber);
+  const text = line.text;
+  const indent = text.length - text.trimStart().length;
+  // 앞 파이프가 없는 표("a | b")는 첫 칸이 줄 맨 앞이라 구분자를 하나 덜 센다.
+  let pipes = cell.cellIndex + (text[indent] === "|" ? 1 : 0);
+  if (!pipes) return line.from + indent;
+  for (let i = indent; i < text.length; i++) {
+    if (text[i] === "|" && text[i - 1] !== "\\" && --pipes === 0) return line.from + i + 1;
+  }
+  return line.from;
 }
 
 function selectionTouches(state, from, to) {
@@ -646,7 +680,9 @@ const livePlugin = ViewPlugin.fromClass(class {
   }
   update(update) {
     const effectsChanged = update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setLiveMode) || effect.is(toggleFold)));
-    if (!update.docChanged && !update.selectionSet && !update.viewportChanged && !effectsChanged) return;
+    // 긴 문서는 Lezer 가 백그라운드에서 이어 파싱한다 — 문서·선택 변화 없이 트리만 바뀌어도 다시 그린다.
+    const treeChanged = syntaxTree(update.startState) !== syntaxTree(update.state);
+    if (!update.docChanged && !update.selectionSet && !update.viewportChanged && !effectsChanged && !treeChanged) return;
     const built = liveDecorations(update.view);
     this.decorations = built.decorations;
     this.atomic = built.atomic;
@@ -675,7 +711,8 @@ const tableField = StateField.define({
   create: (state) => tableDecorations(state),
   update: (value, transaction) => {
     const modeChanged = transaction.effects.some((effect) => effect.is(setLiveMode));
-    return (transaction.docChanged || transaction.selection || modeChanged) ? tableDecorations(transaction.state) : value;
+    const treeChanged = syntaxTree(transaction.startState) !== syntaxTree(transaction.state);
+    return (transaction.docChanged || transaction.selection || modeChanged || treeChanged) ? tableDecorations(transaction.state) : value;
   },
   provide: (field) => EditorView.decorations.from(field),
 });
