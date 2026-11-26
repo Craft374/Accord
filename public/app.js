@@ -427,6 +427,7 @@ const dom = {
   screenStatsOverlayToggle: document.querySelector("#screenStatsOverlayToggle"),
   openScreenTestButton: document.querySelector("#openScreenTestButton"),
   screenStage: document.querySelector("#screenStage"),
+  screenStageResize: document.querySelector("#screenStageResize"),
   screenViewer: document.querySelector("#screenViewer"),
   screenTileGrid: document.querySelector("#screenTileGrid"),
   screenStatsOverlay: document.querySelector("#screenStatsOverlay"),
@@ -777,6 +778,7 @@ function bindEvents() {
     }
   }, true);
   bindScreenViewerPinch();
+  bindScreenStageResize();
   document.addEventListener("fullscreenchange", () => {
     updateScreenFullscreenButton();
     revealScreenControls();
@@ -18689,6 +18691,78 @@ function bindScreenViewerPinch() {
   video.addEventListener("pointercancel", release);
   video.addEventListener("loadstart", reset);
   document.addEventListener("fullscreenchange", reset);
+}
+
+// ===== 화면 공유 보기 높이 조절 =====
+// 아래 가장자리 손잡이를 위아래로 끌어 보기 높이를 줄이거나 패널 끝까지 늘린다(디스코드처럼).
+// 높이는 --screen-stage-h 로만 넣는다. 창이 줄어 자리가 모자라면 CSS(flex 줄어듦)가 보기를 줄여 도크는 밀려나지 않는다.
+// 더블클릭하면 기본 높이로, 손잡이에 포커스가 있으면 ↑/↓ 로 40px 씩 조절한다.
+function screenStageMaxHeight() {
+  // 통화 패널 안에서 제목줄·도크·간격을 뺀 나머지 전부(참가자 목록 자리까지 다 쓸 수 있다).
+  const stage = dom.screenStage;
+  const panel = stage.parentElement;
+  const style = getComputedStyle(panel);
+  const shown = [...panel.children].filter((el) => el.getClientRects().length && !/absolute|fixed/.test(getComputedStyle(el).position));
+  let used = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  used += (parseFloat(style.rowGap) || 0) * Math.max(0, shown.length - 1);
+  for (const el of shown) if (el !== stage && !el.classList.contains("participants")) used += el.offsetHeight;
+  return panel.clientHeight - used;
+}
+
+function bindScreenStageResize() {
+  const stage = dom.screenStage;
+  const handle = dom.screenStageResize;
+  if (!stage || !handle) return;
+  const key = "accordScreenStageHeight";
+  const min = 160;
+  const saved = Number(localStorage.getItem(key));
+  if (saved >= min) stage.style.setProperty("--screen-stage-h", `${Math.round(saved)}px`);
+  const setHeight = (value, max) => {
+    const h = Math.round(Math.max(min, Math.min(Math.max(min, max), value)));
+    stage.style.setProperty("--screen-stage-h", `${h}px`);
+    return h;
+  };
+  let startY = 0;
+  let startH = 0;
+  let maxH = 0;
+  let lastH = 0;
+  handle.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    startY = event.clientY;
+    startH = stage.offsetHeight;
+    maxH = screenStageMaxHeight();
+    lastH = 0;
+    handle.classList.add("dragging");
+    document.body.classList.add("resizing-screen-stage");
+    try { handle.setPointerCapture(event.pointerId); } catch {}
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (!handle.classList.contains("dragging")) return;
+    // 탭할 때 손가락이 1~2px 흔들린 건 끌기로 치지 않는다(기본 반응형 높이를 고정값으로 덮지 않게).
+    if (!lastH && Math.abs(event.clientY - startY) < 3) return;
+    lastH = setHeight(startH + event.clientY - startY, maxH);
+  });
+  // 손을 떼거나 취소(제스처·회전)되면 끝낸다. 실제로 끈 경우에만 저장한다 — 그냥 누르기만 하면 기본(반응형) 높이 유지.
+  const end = () => {
+    if (!handle.classList.contains("dragging")) return;
+    handle.classList.remove("dragging");
+    document.body.classList.remove("resizing-screen-stage");
+    if (lastH) localStorage.setItem(key, String(lastH));
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+  handle.addEventListener("lostpointercapture", end);
+  handle.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const h = setHeight(stage.offsetHeight + (event.key === "ArrowDown" ? 40 : -40), screenStageMaxHeight());
+    localStorage.setItem(key, String(h));
+  });
+  handle.addEventListener("dblclick", () => {
+    stage.style.removeProperty("--screen-stage-h");
+    localStorage.removeItem(key);
+  });
 }
 
 function updateScreenFullscreenButton() {

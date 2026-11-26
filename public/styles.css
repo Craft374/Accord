@@ -4087,8 +4087,12 @@ summary:hover {
 
 .screen-stage {
   position: relative;
-  display: block;
-  min-height: 280px;
+  /* 높이는 무대가 갖고(--screen-stage-h, 손잡이로 조절) 영상·모두 보기 격자가 그만큼 채운다.
+     자리가 모자라면 무대가 160px 까지 줄어 아래 도크가 밀려나지 않는다. */
+  display: flex;
+  flex-direction: column;
+  height: var(--screen-stage-h, clamp(320px, 62vh, 720px));
+  min-height: 160px;
   padding: 0;
   border-radius: var(--radius-sm);
   background: #000;
@@ -4131,8 +4135,9 @@ summary:hover {
 
 #screenViewer {
   display: block;
+  flex: 1;
   width: 100%;
-  height: clamp(320px, 62vh, 720px);
+  min-height: 0;
   max-height: none;
   background: #000;
   object-fit: contain;
@@ -4150,6 +4155,55 @@ summary:hover {
 
 .screen-stage.screen-controls-hidden {
   cursor: none;
+}
+
+/* 화면 공유 보기 높이 조절 손잡이(아래 가장자리). 컨트롤과 함께 흐려지지만 마우스를 움직이면 다시 보인다. */
+.screen-stage-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 10px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  transition: opacity 160ms ease;
+}
+.screen-stage-resize::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 44px;
+  height: 4px;
+  margin-left: -22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.12s ease, width 0.12s ease, margin-left 0.12s ease;
+}
+.screen-stage-resize:hover::before,
+.screen-stage-resize:focus-visible::before,
+.screen-stage-resize.dragging::before {
+  width: 72px;
+  margin-left: -36px;
+  background: var(--blurple, #5865f2);
+}
+.screen-stage-resize:focus-visible {
+  outline: none;
+}
+.screen-stage.screen-controls-hidden .screen-stage-resize:not(.dragging):not(:focus-visible) {
+  opacity: 0;
+}
+.screen-stage:fullscreen .screen-stage-resize {
+  display: none;
+}
+body.resizing-screen-stage {
+  cursor: ns-resize;
+  user-select: none;
+}
+body.resizing-screen-stage * {
+  cursor: ns-resize !important;
 }
 
 /* 보던 사람이 화면 공유를 끄면 검은 영상 위에 뜨는 안내. 영상으로 받지 않고 여기서 그려서 글자가 선명하다. */
@@ -4273,8 +4327,9 @@ summary:hover {
   display: grid;
   grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
   gap: 4px;
-  height: clamp(320px, 62vh, 720px);
   padding: 4px;
 }
 
@@ -7620,10 +7675,8 @@ body.ai-open .dm-panel { display: none !important; }
   }
   .screen-stage {
     min-height: 0;
-  }
-  #screenViewer,
-  .screen-stage.is-grid .screen-tile-grid {
-    height: clamp(140px, calc(100dvh - 160px), 720px);
+    /* 저장된 높이도 여기선 한 화면 안으로 묶는다(flex 줄어듦이 꺼져 있어 도크가 밀려난다). */
+    height: min(var(--screen-stage-h, 9999px), clamp(140px, calc(100dvh - 160px), 720px));
   }
 }
 
