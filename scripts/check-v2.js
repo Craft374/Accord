@@ -855,6 +855,47 @@ const reviews = [
   [/d\.base \+= trimOpHistory\(d\.history\)/.test(server) && /if \(sentRev < d\.base\) \{ resync\(/.test(server)
     && /h\.base \+= trimOpHistory\(h\.ops, TABLE_NOTE_OT_MAX_CHARS\)/.test(server) && !/rev: d\.history\.length/.test(server),
     "메모·메모지가 잘린 기록보다 옛 rev 를 전체 상태로 다시 맞춘다"],
+  [(() => {
+    // AI방 그림판 참조: 획을 PNG 로 그린다(지우개는 그 레이어만, 숨긴 레이어 제외). 터무니없는 문서도 멈추지 않고 생략으로 끝난다.
+    try {
+      const zlib = require("node:zlib");
+      const { rasterizeDrawDoc } = require("../data-store.js");
+      const { png, width, height, images, skipped } = rasterizeDrawDoc({ width: 200, height: 200, layers: [
+        { visible: true, strokes: [
+          { tool: "pen", color: "#ff0000", size: 20, points: [[20, 100], [180, 100]] },
+          { tool: "eraser", color: "#000", size: 20, points: [[100, 100]] },
+          { tool: "image", src: "data:image/png;base64,bm90LWFuLWltYWdl", x: 0, y: 0, w: 10, h: 10 },
+        ] },
+        { visible: false, strokes: [{ tool: "pen", color: "#0000ff", size: 20, points: [[100, 50], [120, 50]] }] },
+      ] });
+      const at = png.indexOf("IDAT");
+      const raw = zlib.inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)));
+      const px = (x, y) => [...raw.subarray(y * (width * 3 + 1) + 1 + x * 3, y * (width * 3 + 1) + 4 + x * 3)].join(",");
+      const huge = rasterizeDrawDoc({ width: 4000, height: 4000, layers: [{ strokes: [
+        { tool: "pen", size: NaN, color: "rgb(1,2)", points: [[NaN, 1], [1e308, -1e308], [0, 0]] },
+        ...Array(30).fill({ tool: "pen", size: 300, points: Array.from({ length: 8000 }, (_, i) => [i % 2 ? 0 : 4000, i / 2]) }),
+        { tool: "pen", size: 4, points: [[0, 0]] }, // 무거운 획 뒤의 가벼운 획은 그린다
+      ] }] });
+      // 채우기 = 붙인 PNG(2×2 초록, Sub·Paeth 필터 줄) → 레이어에 획 순서대로 그려 넣고 뒤의 지우개가 그 위를 지운다
+      const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); return Buffer.concat([l, Buffer.from(t), d, Buffer.alloc(4)]); };
+      const ihdr = Buffer.from([0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0]);
+      const fillPng = Buffer.concat([png.subarray(0, 8), chunk("IHDR", ihdr),
+        chunk("IDAT", zlib.deflateSync(Buffer.from([1, 0, 255, 0, 255, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0]))), chunk("IEND", Buffer.alloc(0))]);
+      const filled = rasterizeDrawDoc({ width: 200, height: 200, layers: [{ strokes: [
+        { tool: "image", src: `data:image/png;base64,${fillPng.toString("base64")}`, x: 0, y: 0, w: 200, h: 200 },
+        { tool: "eraser", color: "#000", size: 20, points: [[150, 150]] },
+      ] }] });
+      const fat = filled.png.indexOf("IDAT");
+      const fraw = zlib.inflateSync(filled.png.subarray(fat + 4, fat + 4 + filled.png.readUInt32BE(fat - 4)));
+      const fpx = (x, y) => [...fraw.subarray(y * 601 + 1 + x * 3, y * 601 + 4 + x * 3)].join(",");
+      return png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        && png.readUInt32BE(16) === 200 && png.readUInt32BE(20) === 200 && width === 200 && height === 200
+        && px(40, 100) === "255,0,0" && px(100, 100) === "255,255,255" && px(100, 50) === "255,255,255" && px(40, 150) === "255,255,255"
+        && images.length === 0 && skipped === 1 && huge.width === 1024 && huge.truncated === 30
+        && fpx(50, 50) === "0,255,0" && fpx(150, 50) === "0,255,0" && fpx(50, 150) === "0,255,0" && fpx(150, 150) === "255,255,255"
+        && filled.images.length === 0 && filled.skipped === 0;
+    } catch { return false; }
+  })(), "AI방 그림판 참조: 획·채우기(PNG)를 그리고 지우개·숨긴 레이어·작업량 상한을 지킨다 (runtime)"],
 ];
 
 for (const [ok, label] of reviews) {

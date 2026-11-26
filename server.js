@@ -2289,6 +2289,9 @@ const AI_MODEL_RETRY_MS = 30000; // 목록을 못 가져왔을 때는 금방 다
 const AI_PROVIDER_LABEL = { gemini: "Gemini", anthropic: "Claude", openai: "GPT" };
 const AI_IMG_MIME = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp" };
 const AI_REF_MAX = 5; // 한 메시지에서 처리하는 #방 참조 최대 개수
+const AI_REF_IMG_BUDGET = 8 * 1024 * 1024; // 한 번의 요청(읽기 라운드 포함)에 붙이는 그림판 이미지 base64 총량 — 넘치면 빼고 그렇다고 적는다
+const AI_REQ_IMG_MAX = 17 * 1024 * 1024; // 첨부 파일 + 그림판 이미지 base64 합 상한 — Gemini 인라인 요청 20MB 아래로(글 몫 여유)
+const AI_REF_DRAW_WORK = 40e6; // 한 번의 요청(읽기 라운드 포함)에서 그림판 래스터화에 쓰는 픽셀 검사 총량 — 그림판 여러 개가 나눠 쓴다(이벤트 루프를 오래 안 붙잡게)
 const AI_ATTACH_MAX = 3; // 메시지 하나에 첨부 가능한 파일 수(클라 상한과 동일)
 const AI_ATTACH_IMG_MAX = 4 * 1024 * 1024; // 이미지 첨부 원본 용량 상한 — base64 인플레이션(~33%) 감안해 요청이 안 커지게
 const AI_ATTACH_TEXT_MAX = 8000; // 첨부 텍스트 파일에서 프롬프트에 끼워 넣는 글자 수 상한
@@ -2622,7 +2625,8 @@ function matchAiRefName(str, cands) {
 // 텍스트 안의 #방이름 들을 읽어 온다(사용자 메시지의 #참조, 모델의 accord:read 블록 공용).
 // 토큰을 잘라 이름과 맞추는 대신 아는 방 이름을 텍스트에 대조한다 —
 // 그래야 "#자유 질문"처럼 공백 있는 이름도, "#회의록에"처럼 조사가 붙은 경우도 잡힌다.
-function resolveAiRefs(text, ctx, client, scoped) {
+// turn = 이번 ai:send 전체가 같이 쓰는 { bytes, max, work, done } — 그림판 이미지 총량·래스터화 작업량과 같은 그림판 중복 첨부를 막는다.
+function resolveAiRefs(text, ctx, client, scoped, turn) {
   const cands = aiRefCandidates(ctx, scoped);
   const src = String(text);
   const seen = new Set();
@@ -2633,9 +2637,46 @@ function resolveAiRefs(text, ctx, client, scoped) {
     seen.add(hit.key);
     const room = hit.room;
     if (!store.canAccessRoom(ctx.channel.id, room.id, client.userId, client.isAdmin)) continue;
-    refs.push({ name: room.name, type: room.type, content: aiReadRoom(ctx.channel, room) });
+    refs.push(room.type === "draw" ? { name: room.name, type: room.type, ...aiReadDraw(room, turn) }
+      : { name: room.name, type: room.type, content: aiReadRoom(ctx.channel, room) });
   }
   return refs;
+}
+
+// 그림판은 PNG 로 그려 이미지 파트(앞에 어느 그림인지 이름표)로 넘기고, 글로는 크기·개수·붙인 이미지 위치만 적는다.
+function aiReadDraw(room, turn) {
+  if (turn.done.has(room.id)) return { content: "(이 그림판은 앞에서 이미 이미지로 첨부했습니다)", images: [] };
+  turn.done.add(room.id);
+  const doc = drawDocs.get(room.id)?.doc || store.getDraw(room.id);
+  let r;
+  try { r = store.rasterizeDrawDoc(doc, turn.work); turn.work -= r.spent; } catch (e) {
+    console.error("[ai] 그림판 이미지 변환 실패:", e?.message || e);
+    return { content: "(그림을 이미지로 만들지 못했습니다)", images: [] };
+  }
+  const strokes = doc.layers.flatMap((l) => l.strokes || []);
+  const pasted = strokes.filter((st) => st?.tool === "image").length;
+  const hidden = doc.layers.filter((l) => l.visible === false).length;
+  const label = `그림판 #${room.name}`;
+  const cands = [{ label, mimeType: "image/png", data: r.png.toString("base64") },
+    ...r.images.map((im, i) => ({ label: `${label} · 붙인 이미지 ${i + 1}`, mimeType: im.mimeType, data: im.data }))];
+  const images = [];
+  let over = 0;
+  let sent = false; // 본 그림이 용량 때문에 빠졌을 수도 있다
+  for (const c of cands) {
+    if (turn.bytes + c.data.length > turn.max) { over++; continue; }
+    if (c === cands[0]) sent = true;
+    turn.bytes += c.data.length;
+    images.push({ text: `[${c.label}]` }, { inlineData: { mimeType: c.mimeType, data: c.data } });
+  }
+  const lines = [`그림판 ${doc.width}×${doc.height} · 레이어 ${doc.layers.length}개 · 획 ${strokes.length - pasted}개 · 붙인 이미지 ${pasted}개`
+    + (sent ? ` — 그림은 이미지로 함께 첨부했습니다${r.width !== doc.width ? `(${r.width}×${r.height}로 줄임)` : ""}` : "")];
+  if (r.images.length) lines.push("아래 붙인 이미지는 그림 이미지에 그려 넣지 못해 따로 첨부했습니다. 좌표는 그림판 기준입니다.");
+  r.images.forEach((im, i) => lines.push(`붙인 이미지 ${i + 1}: 위치 (${Math.round(im.x)},${Math.round(im.y)}) 크기 ${Math.round(im.w)}×${Math.round(im.h)}`));
+  if (hidden) lines.push(`(숨긴 레이어 ${hidden}개는 그리지 않았습니다)`);
+  if (r.truncated) lines.push(`(일부 획 생략 — 그림이 복잡해 획 ${r.truncated}개는 그리지 않았습니다)`);
+  if (r.skipped) lines.push(`(붙인 이미지 ${r.skipped}개는 형식·용량·개수 제한으로 첨부하지 못했습니다)`);
+  if (over) lines.push(`(이미지 ${over}개는 한 번에 보낼 수 있는 용량을 넘어 첨부하지 못했습니다)`);
+  return { content: lines.join("\n"), images };
 }
 
 // AI가 읽는 방 내용(종류별 글로). 지금 열려 있는 실시간 문서가 있으면 그쪽이 최신이다.
@@ -3087,7 +3128,11 @@ function handleAiMessage(client, message) {
 
       // 사용자가 #으로 지정한 방은 미리 읽어 문맥에 넣는다. 그 밖의 방은 모델이 accord:read 로 읽어 간다.
       const scoped = doc.settings.refScope;
-      const refs = resolveAiRefs(text, ctx, client, scoped);
+      // 첨부 파일을 먼저 읽어 그 용량만큼 그림판 이미지 몫을 줄인다(합쳐서 요청 상한을 넘지 않게).
+      const attach = files.length ? buildAiAttachmentParts(files) : { imageParts: [], extraText: "" };
+      const attachBytes = attach.imageParts.reduce((n, p) => n + p.inlineData.data.length, 0);
+      const turn = { bytes: 0, max: Math.max(0, Math.min(AI_REF_IMG_BUDGET, AI_REQ_IMG_MAX - attachBytes)), work: AI_REF_DRAW_WORK, done: new Set() };
+      const refs = resolveAiRefs(text, ctx, client, scoped, turn);
 
       aiBusy.add(ctx.room.id);
       aiBusyUsers.add(client.userId);
@@ -3107,13 +3152,16 @@ function handleAiMessage(client, message) {
       const contents = store.toGeminiContents(session.messages, AI_CONTEXT_TURNS);
       if (files.length) {
         // 방금 보낸 메시지(마지막 항목)에만 실제 파일 내용을 실어 보낸다(디스크 I/O라 순수함수 밖에서 처리).
-        const { imageParts, extraText } = buildAiAttachmentParts(files);
+        const { imageParts, extraText } = attach;
         const last = contents[contents.length - 1];
         if (last) {
           if (extraText) last.parts.push({ text: extraText.trim() });
           last.parts.push(...imageParts);
         }
       }
+      // #으로 지정한 그림판의 그림도 방금 보낸 메시지에 이미지로 싣는다.
+      const refImages = refs.flatMap((r) => r.images || []);
+      if (refImages.length) contents[contents.length - 1]?.parts.push(...refImages);
       const provider = store.aiProviderOf(model);
       const call = { gemini: callGemini, anthropic: callClaude, openai: callOpenAi }[provider];
       const ask = () => call({ apiKey: keys[provider], model, system, thinking: doc.settings.thinking, contents, channelId: ctx.channel.id });
@@ -3124,11 +3172,11 @@ function handleAiMessage(client, message) {
         for (let round = 0; round < AI_READ_ROUNDS && !autoNote; round++) {
           const blocks = [...String(reply.text || "").matchAll(AI_ACTION_RE)];
           const asked = (kind) => blocks.filter((m) => m[1] === kind).map((m) => m[2]).join(" ");
-          const got = [...resolveAiRefs(asked("read"), ctx, client, scoped), ...resolveAiStats(asked("stats"), ctx, client)];
+          const got = [...resolveAiRefs(asked("read"), ctx, client, scoped, turn), ...resolveAiStats(asked("stats"), ctx, client)];
           if (!got.length) break;
           read.push(...got.map((r) => `#${r.name}${r.type === "stats" ? " 통계" : ""}`));
           contents.push({ role: "model", parts: [{ text: reply.text }] });
-          contents.push({ role: "user", parts: [{ text: `${store.buildAiReferenceBlock(got)}\n\n위 내용을 바탕으로 원래 요청에 이어서 답하세요.` }] });
+          contents.push({ role: "user", parts: [{ text: `${store.buildAiReferenceBlock(got)}\n\n위 내용을 바탕으로 원래 요청에 이어서 답하세요.` }, ...got.flatMap((r) => r.images || [])] });
           reply = await ask();
         }
         return reply;
