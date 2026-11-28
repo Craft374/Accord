@@ -315,6 +315,9 @@ window.host.onState(render);
 window.host.onLog(appendLog);
 window.host.init().then((data) => {
   config = data.config;
+  const { server, client, commit } = data.versions;
+  const tag = commit ? `(${commit})` : "";
+  $("versions").textContent = `서버 ${server}${tag} · 클라 ${client}${tag}`;
   fillSettings();
   for (const line of data.logs) appendLog(line);
   render(data);

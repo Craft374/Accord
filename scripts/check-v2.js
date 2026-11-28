@@ -4,6 +4,8 @@ const { spawnSync } = require("node:child_process");
 
 const syntaxTargets = [
   "server.js",
+  "build-info.js",
+  "scripts/electron-builder.js",
   "electron/main.js",
   "electron/preload.js",
   "shell/launcher.js",
@@ -510,6 +512,28 @@ const reviews = [
       return depthMs(backlog) < 120 && idle.prebufferSamples === idle.minPrebufferSamples && late.prebufferSamples > late.minPrebufferSamples;
     } catch { return false; }
   })(), "program audio queue trims backlog and ignores idle gaps (runtime)"],
+  [(() => {
+    // 개발 커밋 표시: 릴리스 태그가 있거나 버전 줄을 바꾼 커밋은 버전만, 그 밖의 커밋은 커밋 id 를 붙인다.
+    try {
+      const { pickCommit, commitFromPackage } = require("../build-info.js");
+      return pickCommit("8e2bac1\n", "", "") === "8e2bac1"
+        && pickCommit("8e2bac1", "v3.6.0\n", "") === ""
+        && pickCommit("8e2bac1", "", "@@ -18 +18 @@\n+const VERSION = \"3.7.0\";") === ""
+        && pickCommit("8e2bac1", "", "+const CLIENT_VERSION = \"14\";") === ""
+        && pickCommit("8e2bac1", "", "+  const VERSIONS = [];") === "8e2bac1"
+        && commitFromPackage({ accordCommit: "" }) === "" && commitFromPackage({}) === null;
+    } catch { return false; }
+  })(), "dev builds show the commit id after the version, releases do not (runtime)"],
+  [(() => {
+    // 빌드한 앱에는 깃이 없다 — 모든 빌드가 커밋을 적는 래퍼를 거치고, 앱 안에 build-info.js 가 들어가야 한다
+    // (빠지면 preload·server.js 의 require 가 터져 앱이 뜨지 않는다).
+    const serverBuild = JSON.parse(fs.readFileSync("server-app/electron-builder.json", "utf8"));
+    const builds = Object.entries(pkg.scripts).filter(([name]) => /^build:(mac|win|server-mac|server-win)$/.test(name));
+    return builds.length === 4
+      && builds.every(([, script]) => script.includes("node scripts/electron-builder.js") && !script.includes("electron-builder/cli.js"))
+      && pkg.build.files.includes("build-info.js") && serverBuild.files.includes("build-info.js")
+      && server.includes("commit: BUILD_COMMIT") && preload.includes("appCommit");
+  })(), "every app build stamps the commit and ships build-info.js"],
   [(() => {
     // AI방: 저장 메시지 -> Gemini contents 변환. 최근 N개만, 화자 이름 접두, model 역할 유지, 빈/이상 항목 제외.
     try {

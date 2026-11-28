@@ -6,6 +6,7 @@ const crypto = require("node:crypto");
 const vm = require("node:vm");
 const os = require("node:os");
 const store = require("./data-store");
+const buildInfo = require("./build-info.js");
 const ot = require("./public/ot-text.js");
 
 loadServerEnvFiles();
@@ -16,6 +17,14 @@ seedAdminAccount();
 // 규칙: 클라 코드가 바뀌면 서버가 그 코드를 배포하므로 서버·클라 둘 다 올리고,
 //       서버만 바뀌면 서버 버전만 올린다.
 const VERSION = "3.6.0";
+// 정식 릴리스 커밋이 아니면 짧은 커밋 id(화면에 3.6.0(8e2bac1)처럼 붙는다), 릴리스면 "".
+const BUILD_COMMIT = (() => {
+  try {
+    const stamped = buildInfo.commitFromPackage(require("./package.json"));
+    if (stamped !== null) return stamped;
+  } catch {}
+  return buildInfo.readGitCommit(__dirname);
+})();
 const PORT = Number(process.env.PORT || 25565);
 const HOST = process.env.HOST || "0.0.0.0";
 const PUBLIC_HOST = cleanHost(process.env.PUBLIC_HOST || "");
@@ -208,7 +217,7 @@ server.listen(PORT, HOST, () => {
   const localUrl = `${protocol}://localhost:${PORT}`;
   const lanUrl = getLanUrl(protocol, PORT);
   console.log("");
-  console.log(`Accord v${VERSION}`);
+  console.log(`Accord v${VERSION}${BUILD_COMMIT ? `(${BUILD_COMMIT})` : ""}`);
   console.log(`Local: ${localUrl}`);
   if (lanUrl) console.log(`LAN:   ${lanUrl}`);
   console.log(`Friend: ${PUBLIC_URL || `${protocol}://YOUR_PUBLIC_IP:${PORT}`}`);
@@ -218,7 +227,7 @@ server.listen(PORT, HOST, () => {
   }
   printTurnStatus();
   console.log("");
-  hostSend({ type: "host:ready", version: VERSION, port: PORT, protocol });
+  hostSend({ type: "host:ready", version: VERSION, commit: BUILD_COMMIT, port: PORT, protocol });
 });
 
 // 잘못된 URL 인코딩(%C0)·Host 헤더·널 바이트 경로 등은 URL/decodeURIComponent/fs 에서 동기 예외를 던진다.
@@ -270,18 +279,19 @@ function handleRequest(req, res) {
   }
 
   if (url.pathname === "/health") {
-    sendJson(res, 200, { ok: true, version: VERSION, secure: Boolean(tlsOptions) });
+    sendJson(res, 200, { ok: true, version: VERSION, commit: BUILD_COMMIT, secure: Boolean(tlsOptions) });
     return;
   }
 
   if (url.pathname === "/version") {
-    sendJson(res, 200, { version: VERSION, secure: Boolean(tlsOptions), updatedAt: new Date().toISOString() });
+    sendJson(res, 200, { version: VERSION, commit: BUILD_COMMIT, secure: Boolean(tlsOptions), updatedAt: new Date().toISOString() });
     return;
   }
 
   if (url.pathname === "/config") {
     sendJson(res, 200, {
       version: VERSION,
+      commit: BUILD_COMMIT,
       secure: Boolean(tlsOptions),
       protocol: tlsOptions ? "https" : "http",
       maxRoomLimit: MAX_ROOM_LIMIT,

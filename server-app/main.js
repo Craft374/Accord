@@ -7,6 +7,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { ServerHost, MODES } = require("./core.js");
+const { commitFromPackage, readGitCommitAsync } = require("../build-info.js");
 
 // 클라이언트 앱(이름 accord)과 데이터·단일 실행 잠금이 겹치지 않게 이름을 먼저 정한다.
 app.setName("Accord Server");
@@ -254,9 +255,26 @@ async function saveConfig(patch) {
   return config;
 }
 
+// 서버를 켜기 전에도 보이게: 이 앱에 들어 있는 서버(server.js)·웹 클라(public/app.js) 버전과,
+// 정식 릴리스가 아닌 커밋이면 그 커밋 id(빌드할 때 package.json 에 적힘, 소스 실행이면 깃).
+const versions = (async () => {
+  const root = path.join(__dirname, "..");
+  const read = (file) => fs.readFile(path.join(root, file), "utf8").catch(() => "");
+  const [server, client, pkg] = await Promise.all([read("server.js"), read("public/app.js"), read("package.json")]);
+  let commit = null;
+  try {
+    commit = commitFromPackage(JSON.parse(pkg));
+  } catch {}
+  return {
+    server: server.match(/const VERSION = "([^"]+)"/)?.[1] || "?",
+    client: client.match(/const CLIENT_VERSION = "([^"]+)"/)?.[1] || "?",
+    commit: commit ?? await readGitCommitAsync(root),
+  };
+})();
+
 // 렌더러와는 invoke(비동기)만 쓴다. sendSync 는 렌더러를 멈추게 한다.
 const handlers = {
-  init: () => ({ ...host.snapshot(), logs: host.logs, config }),
+  init: async () => ({ ...host.snapshot(), logs: host.logs, config, versions: await versions }),
   start: () => startServer(),
   stop: () => host.stop(),
   restart: () => host.restart(serverEnv()),

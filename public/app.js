@@ -11,6 +11,12 @@ function getClientVersion() {
   return CLIENT_VERSION;
 }
 
+// 정식 릴리스 커밋이 아니면 서버가 짧은 커밋 id 를 준다(build-info.js) — 이 웹 클라이언트도 그 커밋의 public/ 이다.
+function withBuildCommit(version) {
+  const commit = state.config?.commit;
+  return commit ? `${version}(${commit})` : String(version);
+}
+
 // 프로필 배경 그라데이션 템플릿. 키는 서버에 저장되고, 실제 CSS는 여기서 매핑한다.
 // init() 이 setBanner/renderGradientSwatches 를 부르는 시점보다 먼저 초기화돼야 하므로 파일 최상단에 둔다(TDZ 방지).
 const BANNER_GRADIENTS = [
@@ -1036,8 +1042,8 @@ async function connect() {
   setStatus("연결 중", "idle");
   setMessage("");
   state.config = await fetchJson(`${serverUrl}/config`);
-  dom.versionLabel.textContent = `Accord 서버 ${state.config.version || "-"} · 클라 ${getClientVersion()}`;
-  dom.versionLabel.title = `서버 버전 ${state.config.version || "-"} / 클라이언트 버전 ${getClientVersion()}`;
+  dom.versionLabel.textContent = `Accord 서버 ${withBuildCommit(state.config.version || "-")} · 클라 ${withBuildCommit(getClientVersion())}`;
+  dom.versionLabel.title = `서버 버전 ${withBuildCommit(state.config.version || "-")} / 클라이언트 버전 ${withBuildCommit(getClientVersion())}`;
   updateSecurityStatus();
   await openSocket();
   attemptAuthResume();
@@ -19649,7 +19655,7 @@ async function writeTextToClipboard(text) {
 
 function buildDiagnosticsText() {
   const lines = [
-    `Accord server=${state.config.version || "-"} client=${getClientVersion()}`,
+    `Accord server=${withBuildCommit(state.config.version || "-")} client=${withBuildCommit(getClientVersion())}`,
     `time=${new Date().toISOString()}`,
     `session=${state.callSessionId || "-"}`,
     getClientEnvironmentSummary(),

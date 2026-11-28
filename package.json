@@ -16,11 +16,11 @@
     "build:memo-editor": "esbuild client/memo-editor.js --bundle --minify --format=iife --outfile=public/memo-editor.bundle.js",
     "build:table-pdf": "esbuild client/table-pdf.js --bundle --minify --format=iife --outfile=public/table-pdf.bundle.js && esbuild node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs --bundle --minify --format=esm --outfile=public/table-pdf.worker.js",
     "icons": "node scripts/generate-icons.js",
-    "build:mac": "node scripts/fix-mac-builder-permissions.js && npm run icons && node node_modules/electron-builder/cli.js --mac zip --arm64",
-    "build:win": "node scripts/build-windows-helper.js && npm run icons && node node_modules/electron-builder/cli.js --win nsis --x64",
-    "build:server-mac": "node scripts/fix-mac-builder-permissions.js && node node_modules/electron-builder/cli.js --config server-app/electron-builder.json --mac zip --arm64",
+    "build:mac": "node scripts/fix-mac-builder-permissions.js && npm run icons && node scripts/electron-builder.js --mac zip --arm64",
+    "build:win": "node scripts/build-windows-helper.js && npm run icons && node scripts/electron-builder.js --win nsis --x64",
+    "build:server-mac": "node scripts/fix-mac-builder-permissions.js && node scripts/electron-builder.js --config server-app/electron-builder.json --mac zip --arm64",
     "build:android": "cd android && ./gradlew assembleDebug",
-    "build:server-win": "node node_modules/electron-builder/cli.js --config server-app/electron-builder.json --win nsis --x64",
+    "build:server-win": "node scripts/electron-builder.js --config server-app/electron-builder.json --win nsis --x64",
     "build": "npm run check && npm run build:mac && npm run build:win && node scripts/prune-dist.js"
   },
   "devDependencies": {
@@ -44,6 +44,7 @@
       "electron/**/*",
       "!electron/bin/**",
       "shell/**/*",
+      "build-info.js",
       "assets/**/*",
       "!assets/server-icon.*",
       "package.json"

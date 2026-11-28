@@ -9,6 +9,7 @@
   "files": [
     "server.js",
     "data-store.js",
+    "build-info.js",
     "public/**/*",
     "server-app/**/*",
     "!server-app/electron-builder.json",

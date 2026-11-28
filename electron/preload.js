@@ -73,17 +73,21 @@ function stopNativeScreenProcess() {
 window.addEventListener("pagehide", stopNativeScreenProcess);
 
 // 클라이언트(앱) 버전은 package.json 에서 읽는다. 서버 버전과는 별개로 관리한다.
+// appCommit: 정식 릴리스가 아닌 커밋에서 빌드했으면 짧은 커밋 id(빌드할 때 package.json 에 적힘, 소스 실행이면 깃).
 let appVersion = "";
+let appCommit = "";
 try {
-  appVersion = require("../package.json").version || "";
-} catch {
-  appVersion = "";
-}
+  const pkg = require("../package.json");
+  appVersion = pkg.version || "";
+  const { commitFromPackage, readGitCommit } = require("../build-info.js");
+  appCommit = commitFromPackage(pkg) ?? readGitCommit(require("node:path").join(__dirname, ".."));
+} catch {}
 
 contextBridge.exposeInMainWorld("voiceDesktop", {
   isDesktop: true,
   platform: process.platform,
   appVersion,
+  appCommit,
   electronVersion: process.versions.electron || "",
   getSystemAudioSource: async () => {
     const result = await ipcRenderer.invoke("get-system-audio-source");
