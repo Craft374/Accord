@@ -6794,6 +6794,9 @@ async function updateStats() {
   let screenFramesDecoded = 0;
   let screenFramesDropped = 0;
   let screenFreezeCount = 0;
+  let screenJitterBufferMs = 0; // 받는 쪽: 프레임이 지터버퍼에 머문 평균 시간
+  let screenProcessingMs = 0; // 받는 쪽: 첫 패킷 수신 → 디코드 완료 평균(지터버퍼 + 디코드)
+  let screenSendDelayMs = 0; // 보내는 쪽: 패킷이 송신 대기열(페이서)에 머문 평균 시간
   let screenHugeFrames = 0;
   let screenQpSum = 0;
   let screenBytesSentDelta = 0;
@@ -6842,6 +6845,8 @@ async function updateStats() {
     screenKeyFramesDelta += getStatsCounterDelta(`${peer.id}:${report.id}:screen-keyFrames`, Number(report.keyFramesEncoded || 0));
     screenPliDelta += getStatsCounterDelta(`${peer.id}:${report.id}:screen-pli`, Number(report.pliCount || 0) + Number(report.firCount || 0));
     screenNackDelta += getStatsCounterDelta(`${peer.id}:${report.id}:screen-nack`, Number(report.nackCount || 0));
+    const sendDelay = getCounterAverageDelta(`${peer.id}:${report.id}:screen-send-delay`, Number(report.totalPacketSendDelay || 0), Number(report.packetsSent || 0));
+    screenSendDelayMs = Math.max(screenSendDelayMs, (sendDelay || 0) * 1000);
     screenResolutionChanges += Number(report.qualityLimitationResolutionChanges || 0);
     if (report.frameWidth) screenEncodedSize = `${report.frameWidth}x${report.frameHeight}`;
     if (report.qualityLimitationReason) screenQualityReasons.add(report.qualityLimitationReason);
@@ -6917,6 +6922,12 @@ async function updateStats() {
         screenFramesDecoded += Number(report.framesDecoded || 0);
         screenFramesDropped += Number(report.framesDropped || 0);
         screenFreezeCount += Number(report.freezeCount || 0);
+        const jitterBuffer = getCounterAverageDelta(`${peer.id}:${report.id}:video-jitter-buffer`, Number(report.jitterBufferDelay || 0), Number(report.jitterBufferEmittedCount || 0));
+        const processing = getCounterAverageDelta(`${peer.id}:${report.id}:video-processing`, Number(report.totalProcessingDelay || 0), Number(report.framesDecoded || 0));
+        screenJitterBufferMs = Math.max(screenJitterBufferMs, (jitterBuffer || 0) * 1000);
+        screenProcessingMs = Math.max(screenProcessingMs, (processing || 0) * 1000);
+        // 화면 보기 왼쪽 위 표시용(정지 화면이라 새 프레임이 없으면 직전 값을 그대로 둔다)
+        if (peer.remote.screen && processing !== null) peer.remote.screen.receiveDelayMs = processing * 1000;
       }
       if (report.type === "candidate-pair" && report.state === "succeeded" && typeof report.currentRoundTripTime === "number") {
         rttTotal += report.currentRoundTripTime;
@@ -6971,6 +6982,7 @@ async function updateStats() {
       screenEncodeTimeDelta ? `encodeTimeDelta=${screenEncodeTimeDelta.toFixed(3)}s` : "",
       screenEncodedSize ? `encodedSize=${screenEncodedSize}` : "",
       `keyFramesDelta=${screenKeyFramesDelta} pliDelta=${screenPliDelta} nackDelta=${screenNackDelta}`,
+      `sendDelay=${Math.round(screenSendDelayMs)}ms`,
       screenResolutionChanges ? `qualityResolutionChanges=${screenResolutionChanges}` : "",
       screenQualityReasons.size ? `qualityLimitationReason=${[...screenQualityReasons].join("+")}` : "",
       formatQualityLimitationDurations(screenQualityDurations),
@@ -6979,7 +6991,7 @@ async function updateStats() {
     ].filter(Boolean).join(" ")
     : getScreenSenderUnavailableText(screenSenderDiagnostics);
   state.screenStats.receiver = screenReceiveBps || screenBytesReceived || screenFramesDecoded || screenFramesDropped || screenFreezeCount
-    ? `receiver bitrate=${Math.round(screenReceiveBps / 1000)}kbps bytesReceived=${screenBytesReceived} framesPerSecond=${Math.round(screenReceiverFps) || 0} framesDecoded=${screenFramesDecoded} framesDropped=${screenFramesDropped} freezeCount=${screenFreezeCount}`
+    ? `receiver bitrate=${Math.round(screenReceiveBps / 1000)}kbps bytesReceived=${screenBytesReceived} framesPerSecond=${Math.round(screenReceiverFps) || 0} framesDecoded=${screenFramesDecoded} framesDropped=${screenFramesDropped} freezeCount=${screenFreezeCount} jitterBuffer=${Math.round(screenJitterBufferMs)}ms processing=${Math.round(screenProcessingMs)}ms`
     : "";
   state.screenStats.bottleneck = getScreenBottleneckText(screenSenderFps, screenOutboundReportCount, screenSourceFps);
   updateScreenStatsLabel();
@@ -18886,7 +18898,9 @@ function updateScreenStatsOverlay() {
   probe.frameHandle = video.requestVideoFrameCallback?.(onFrame);
   overlay.textContent = "측정 중…";
   probe.timer = window.setInterval(() => {
-    overlay.textContent = `${video.videoWidth}×${video.videoHeight} · ${probe.frames}fps · 변화 ${probe.changed}fps`;
+    // 수신지연 = 패킷이 도착해 디코드가 끝날 때까지(지터버퍼 포함). 캡처·인코딩·화면 표시 시간은 빠진 값이다.
+    const delayMs = state.peers.get(state.selectedScreenPeerId)?.remote.screen?.receiveDelayMs;
+    overlay.textContent = `${video.videoWidth}×${video.videoHeight} · ${probe.frames}fps · 변화 ${probe.changed}fps${delayMs ? ` · 수신지연 ${Math.round(delayMs)}ms` : ""}`;
     probe.frames = 0;
     probe.changed = 0;
   }, 1000);

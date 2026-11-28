@@ -480,6 +480,37 @@ const reviews = [
     } catch { return false; }
   })(), "program audio worklet decodes android base64 PCM like Buffer (runtime)"],
   [(() => {
+    // 사운드 공유 큐: 몰려 온 백로그는 프리버퍼 근처까지 잘라 지연이 굳지 않아야 하고,
+    // 오래 조용했다가(프로그램 무음) 다시 온 것은 언더런으로 세지 않아야 한다. 금방 다시 오면 프리버퍼를 키운다.
+    try {
+      const src = programWorklet.slice(programWorklet.indexOf("class PidQueue"), programWorklet.indexOf("class VoiceProgramAudioProcessor"));
+      const PidQueue = new Function(`${src}\nreturn PidQueue;`)();
+      const frame = {};
+      const play = (queue, blocks) => {
+        for (let block = 0; block < blocks; block += 1) {
+          if (!queue.beginBlock()) continue;
+          for (let index = 0; index < 128; index += 1) queue.readFrame(frame);
+          queue.endBlock();
+        }
+      };
+      const chunk = (ms) => new Float32Array(48 * ms * 2);
+      const depthMs = (queue) => queue.availableSamples / 96;
+      const backlog = new PidQueue(2);
+      backlog.push(chunk(60));
+      for (let index = 0; index < 20; index += 1) backlog.push(chunk(10)); // 200ms가 한꺼번에 도착
+      for (let index = 0; index < 400; index += 1) { play(backlog, 15); backlog.push(chunk(40)); } // 이후 실시간(40ms마다 40ms)
+      const idle = new PidQueue(2);
+      idle.push(chunk(100));
+      play(idle, 400); // 다 쓰고 1초 가까이 조용
+      idle.push(chunk(100));
+      const late = new PidQueue(2);
+      late.push(chunk(100));
+      play(late, 60); // 다 쓰고 0.06초 만에 다시 옴
+      late.push(chunk(100));
+      return depthMs(backlog) < 120 && idle.prebufferSamples === idle.minPrebufferSamples && late.prebufferSamples > late.minPrebufferSamples;
+    } catch { return false; }
+  })(), "program audio queue trims backlog and ignores idle gaps (runtime)"],
+  [(() => {
     // AI방: 저장 메시지 -> Gemini contents 변환. 최근 N개만, 화자 이름 접두, model 역할 유지, 빈/이상 항목 제외.
     try {
       const src = dataStore.match(/function toGeminiContents\(messages, limit = 20\) \{[\s\S]*?\n\}/);

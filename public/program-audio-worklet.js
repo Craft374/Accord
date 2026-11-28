@@ -34,23 +34,33 @@ class PidQueue {
     this.offset = 0;
     this.availableSamples = 0;
     this.primed = false;
-    // 언더런이 반복되면 프리버퍼를 키워(60ms→최대 240ms) 크래클을 없앤다.
+    // 언더런이 반복되면 프리버퍼를 키워(60ms→최대 240ms) 크래클을 없앤다(push 참고).
     this.prebufferSamples = Math.round(48000 * 0.06) * channels;
     this.minPrebufferSamples = this.prebufferSamples;
     this.maxPrebufferSamples = Math.round(48000 * 0.24) * channels;
     this.prebufferStepSamples = Math.round(48000 * 0.03) * channels;
     this.maxQueuedSamples = Math.round(48000 * 0.3) * channels;
     // 소비는 실시간 속도라 버스트로 쌓인 백로그는 스스로 줄지 않고 그대로
-    // 지연이 된다(래칫). 초과분이 지속되면 오래된 쪽을 잘라 지연을 회복한다.
-    this.backlogSlackSamples = Math.round(48000 * 0.08) * channels;
-    this.trimMarginSamples = this.prebufferStepSamples;
+    // 지연이 된다(래칫). 초과분이 지속되면 오래된 쪽을 프리버퍼까지 잘라 지연을 회복한다.
+    // 여유가 80ms였을 땐 전달이 한 번만 밀려도 지연이 80~130ms로 굳어 내려오지 않았다.
+    this.backlogSlackSamples = Math.round(48000 * 0.02) * channels;
     this.backlogBlocks = 0;
     this.backlogTrimHoldBlocks = 192; // 128프레임 블록 ≈2.67ms → 약 0.5초 지속 시 트림
+    // 큐가 빈 뒤 데이터가 다시 올 때까지의 블록 수(-1 = 재는 중 아님). 금방(0.3초 안) 다시 오면 전달이 밀린
+    // 언더런이라 프리버퍼를 키우고, 오래 비어 있었으면 프로그램이 조용했던 것이라 키우지 않는다.
+    this.dryBlocks = -1;
+    this.idleBlocks = 112;
     this.stableBlocks = 0;
     this.shrinkHoldBlocks = 5625; // 약 15초 동안 언더런이 없으면 프리버퍼를 한 단계 줄인다
   }
 
   push(chunk) {
+    if (this.dryBlocks >= 0) {
+      if (this.dryBlocks < this.idleBlocks) {
+        this.prebufferSamples = Math.min(this.maxPrebufferSamples, this.prebufferSamples + this.prebufferStepSamples);
+      }
+      this.dryBlocks = -1;
+    }
     this.queue.push(chunk);
     this.availableSamples += chunk.length;
     while (this.availableSamples > this.maxQueuedSamples && this.queue.length > 1) {
@@ -62,7 +72,10 @@ class PidQueue {
 
   beginBlock() {
     if (!this.primed) {
-      if (this.availableSamples < this.prebufferSamples) return false;
+      if (this.availableSamples < this.prebufferSamples) {
+        if (this.dryBlocks >= 0) this.dryBlocks += 1;
+        return false;
+      }
       this.primed = true;
     }
     return true;
@@ -71,7 +84,7 @@ class PidQueue {
   endBlock() {
     if (this.availableSamples < this.channels) {
       this.primed = false;
-      this.prebufferSamples = Math.min(this.maxPrebufferSamples, this.prebufferSamples + this.prebufferStepSamples);
+      this.dryBlocks = 0;
       this.stableBlocks = 0;
       this.backlogBlocks = 0;
       return;
@@ -86,7 +99,7 @@ class PidQueue {
     if (this.availableSamples > this.prebufferSamples + this.backlogSlackSamples) {
       this.backlogBlocks += 1;
       if (this.backlogBlocks >= this.backlogTrimHoldBlocks) {
-        this.trimTo(this.prebufferSamples + this.trimMarginSamples);
+        this.trimTo(this.prebufferSamples);
         this.backlogBlocks = 0;
       }
     } else {
