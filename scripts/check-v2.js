@@ -64,6 +64,8 @@ const requiredLaunchers = [
   "scripts/win/build-windows.bat",
   "scripts/win/build-windows.command",
   "scripts/mac/build-mac.command",
+  "scripts/mac/build-server-mac.command",
+  "scripts/win/build-server-windows.bat",
   "start-server-mac.command",
   "start-server-cloudflare.command",
   "start-server-win.bat",
