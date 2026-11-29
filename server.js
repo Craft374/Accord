@@ -16,7 +16,7 @@ seedAdminAccount();
 // 서버 버전. 클라이언트(앱) 버전은 package.json 의 version 이며 따로 관리한다.
 // 규칙: 클라 코드가 바뀌면 서버가 그 코드를 배포하므로 서버·클라 둘 다 올리고,
 //       서버만 바뀌면 서버 버전만 올린다.
-const VERSION = "3.6.0";
+const VERSION = "3.7.0";
 // 정식 릴리스 커밋이 아니면 짧은 커밋 id(화면에 3.6.0(8e2bac1)처럼 붙는다), 릴리스면 "".
 const BUILD_COMMIT = (() => {
   try {
