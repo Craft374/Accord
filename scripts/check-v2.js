@@ -167,6 +167,7 @@ const checks = [
   [app.includes("m.pane.controller.wrapSelection") && memoEditor.includes("EditorSelection.range"), "memo color insertion uses undo-aware editing"],
   [app.includes("colors.push({ color, inner })") && app.includes("inlineMarkdown(entry.inner.replace("), "memo color markup preserves nested markdown"],
   [app.includes("unwrapMemoBlockColor") && app.includes("guard < 32") && app.includes("memoBlockStyle(it.color"), "memo block colors preserve list markers and nested colors"],
+  [main.includes('ipcMain.handle("get-server-token"') && preload.includes('ipcRenderer.invoke("set-server-token"') && app.includes("rememberServerToken(message.token)") && main.includes("readServerTokens()[serverCertFingerprint]"), "desktop remembers login per server certificate across addresses"],
   [main.includes('ipcMain.handle("copy-text"') && preload.includes('ipcRenderer.invoke("copy-text"') && app.includes("writeTextToClipboard(code)"), "invite code copy uses desktop clipboard fallback"],
   [css.includes(".rolemgr-list") && css.includes("flex: 1; min-height: 0; overflow-y: auto"), "role creation row stays below the flexible role list"],
   [

@@ -1240,7 +1240,14 @@ function bindAuthEvents() {
   });
 }
 
-function attemptAuthResume() {
+// 데스크톱 앱은 토큰을 서버(TLS 인증서)별로도 기억한다(주소가 바뀌어도 같은 서버면 자동 로그인).
+function rememberServerToken(token) {
+  desktop.setServerToken?.(token)?.catch(() => {});
+}
+
+async function attemptAuthResume() {
+  const saved = desktop.getServerToken ? await desktop.getServerToken().catch(() => "") : "";
+  if (saved) state.auth.token = saved;
   if (state.auth.token) {
     sendSocket({ type: "auth-token", token: state.auth.token });
   } else {
@@ -1259,6 +1266,7 @@ function handleAuthSocketMessage(message) {
     case "auth-expired":
       state.auth.token = "";
       localStorage.removeItem("accordAuthToken");
+      rememberServerToken("");
       setAuthMessage("세션이 만료되었습니다. 다시 로그인해 주세요.");
       showAuthOverlay();
       return true;
@@ -1307,6 +1315,7 @@ function onAuthOk(message) {
   if (message.token) {
     state.auth.token = message.token;
     localStorage.setItem("accordAuthToken", message.token);
+    rememberServerToken(message.token);
   }
   state.auth.user = message.user;
   state.auth.authed = true;
@@ -1438,6 +1447,7 @@ function logout() {
   state.auth.user = null;
   state.auth.authed = false;
   localStorage.removeItem("accordAuthToken");
+  rememberServerToken("");
   if (dom.profileChipButton) dom.profileChipButton.hidden = true;
   if (dom.adminPanelButton) dom.adminPanelButton.hidden = true;
   toggleSettingsModal(false);

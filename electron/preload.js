@@ -154,6 +154,8 @@ contextBridge.exposeInMainWorld("voiceDesktop", {
     ipcRenderer.on("program-audio-stopped", handler);
     return () => ipcRenderer.removeListener("program-audio-stopped", handler);
   },
+  getServerToken: () => ipcRenderer.invoke("get-server-token"),
+  setServerToken: (token) => ipcRenderer.invoke("set-server-token", token),
   copyText: (text) => ipcRenderer.invoke("copy-text", text),
   copyImage: (dataUrl) => ipcRenderer.invoke("copy-image", dataUrl),
   loadServer: (url) => ipcRenderer.invoke("load-voice-url", url),

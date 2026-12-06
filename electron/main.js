@@ -60,6 +60,7 @@ let screenSharePowerBlockerId = null;
 let screenCaptureConfig = {};
 let serverOrigin = ""; // 런처에서 고른 서버 오리진(권한·창 이동 허용 대상)
 let serverHost = ""; // 그 서버의 호스트(자체서명 인증서 첫 접속 기억 대상)
+let serverCertFingerprint = ""; // 그 서버의 자체서명 인증서 지문(서버별 로그인 토큰을 찾는 기준, readServerTokens 참고)
 
 // 트레이에 상주 중(창 닫아도 종료 안 함)일 때 작업표시줄 아이콘을 다시 실행하면 새 프로세스가 뜨는 대신
 // 이미 떠 있는 창을 앞으로 가져온다. 락을 못 얻은 이 프로세스는 whenReady/createWindow를 아예 등록하지
@@ -268,6 +269,24 @@ function confirmChangedCert(host, fingerprint) {
   return certPinPrompts.get(key);
 }
 
+// 서버 TLS 인증서 지문 -> 로그인 토큰. 와이파이가 바뀌어 주소가 달라져도 같은 서버(같은 인증서)면 자동 로그인한다.
+// 페이지 localStorage 는 주소(오리진)마다 따로라 여기 앱 쪽에 둔다.
+// 어느 서버인지는 페이지가 말해 주는 값이 아니라 이 앱이 접속 때 확인한 인증서(위 지문 기억)로만 정한다. 서버가 알려 주는
+// ID 로 찾으면 그 ID 를 베낀 다른 서버 페이지가 남의 토큰을 꺼내 갈 수 있다. 인증서는 개인키가 없으면 흉내 낼 수 없다.
+// http 서버와 정식 인증서(도메인) 서버는 기억한 지문이 없어 해당 없음(지금처럼 주소별 로그인).
+function serverTokenFile() {
+  return path.join(app.getPath("userData"), "server-tokens.json");
+}
+
+function readServerTokens() {
+  try {
+    const tokens = JSON.parse(fs.readFileSync(serverTokenFile(), "utf8"));
+    return tokens && typeof tokens === "object" ? tokens : {};
+  } catch {
+    return {};
+  }
+}
+
 function setupCertificates() {
   session.defaultSession.setCertificateVerifyProc((request, callback) => {
     if (request.errorCode === 0) return callback(-3); // 정상 인증서 → Chromium 판정 그대로
@@ -333,6 +352,22 @@ function setupDisplayMedia() {
 }
 
 function setupNavigation() {
+  ipcMain.handle("get-server-token", (event) => {
+    if (!isServerPage(event.senderFrame?.url) || !serverCertFingerprint) return "";
+    const token = readServerTokens()[serverCertFingerprint];
+    return typeof token === "string" ? token : "";
+  });
+
+  ipcMain.handle("set-server-token", (event, token) => {
+    if (!isServerPage(event.senderFrame?.url) || !serverCertFingerprint) return;
+    const tokens = readServerTokens();
+    if (typeof token === "string" && token && token.length <= 200) tokens[serverCertFingerprint] = token;
+    else delete tokens[serverCertFingerprint];
+    try {
+      fs.writeFileSync(serverTokenFile(), JSON.stringify(tokens, null, 2), { mode: 0o600 });
+    } catch {}
+  });
+
   // 텍스트 클립보드도 비보안(http) 앱 화면에서는 Web Clipboard API가 거부될 수 있어
   // 네이티브 경로를 제공한다(초대 코드·채팅·진단 복사 공용).
   ipcMain.handle("copy-text", (event, text) => {
@@ -432,6 +467,7 @@ function setupNavigation() {
     if (!target || !mainWindow) return { ok: false, error: "서버 주소가 올바르지 않습니다." };
     serverOrigin = new URL(target).origin;
     serverHost = new URL(target).hostname;
+    serverCertFingerprint = "";
     // 인증서 판정은 네트워크 서비스에 캐시된다. 런처가 서버를 고르기 전에 이 호스트를 거부한 결과(버전 조회 등)가
     // 남아 있으면 첫 접속이 막히므로, 검증 함수를 다시 등록해 캐시를 비운다.
     setupCertificates();
@@ -440,6 +476,8 @@ function setupNavigation() {
     if (!reachable) {
       return { ok: false, error: "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요." };
     }
+    // 방금 확인 요청이 통과한 인증서. 페이지를 띄우기 전에 한 번만 읽어, 페이지가 뒤에 일으킨 연결로는 바뀌지 않게 한다.
+    if (target.startsWith("https:")) serverCertFingerprint = readCertPins()[serverHost] || "";
     try {
       await mainWindow.loadURL(target);
       return { ok: true };
@@ -1001,6 +1039,11 @@ function safeUrl(rawUrl) {
   } catch {
     return null;
   }
+}
+
+// 지금 접속한 서버의 페이지인지(로컬 런처 화면 제외).
+function isServerPage(rawUrl) {
+  return Boolean(serverOrigin) && safeUrl(rawUrl)?.origin === serverOrigin;
 }
 
 // 권한(마이크·화면)을 줄 페이지인지: 앱에 들어 있는 로컬 화면(런처·화면 테스트) 또는
