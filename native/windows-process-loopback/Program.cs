@@ -206,24 +206,42 @@ internal static class Program
     private static string GetSystemSessionPidsJson(int excludePid)
     {
         List<int> accordAncestors = GetAncestorPids(excludePid);
-        Dictionary<int, List<int>> candidates = new Dictionary<int, List<int>>();
+        List<int> candidates = new List<int>();
         foreach (KeyValuePair<int, AudioSessionState> session in GetDefaultRenderSessions())
         {
             int pid = session.Key;
-            if (pid <= 0 || candidates.ContainsKey(pid) || session.Value == AudioSessionState.AudioSessionStateExpired) continue;
-            List<int> ancestors = GetAncestorPids(pid);
+            if (pid <= 0 || candidates.Contains(pid) || session.Value == AudioSessionState.AudioSessionStateExpired) continue;
             // Accord 자신·자식(통화 소리)은 빼고, Accord의 조상(탐색기 등)도 트리째 잡으면 Accord 소리가 섞이므로 뺀다.
-            if (pid == excludePid || ancestors.Contains(excludePid) || accordAncestors.Contains(pid)) continue;
-            candidates[pid] = ancestors;
+            if (pid == excludePid || GetAncestorPids(pid).Contains(excludePid) || accordAncestors.Contains(pid)) continue;
+            candidates.Add(pid);
         }
+        return FormatPidsJson(KeepCaptureRoots(candidates));
+    }
 
-        // 트리 포함 캡처라 다른 후보의 자손은 조상 캡처에 이미 들어 있다(중복 합산 방지).
+    // 실측(2026-12): "트리 포함" 캡처는 대상과 직계 자식까지만 잡는다. Steam 캡처에 바로 밑 BlueArchive는 들렸지만
+    // Steam→실행기→게임 본체, Steam→웹헬퍼→오디오 프로세스 같은 손자 이하는 안 들렸다.
+    // 그래서 부모가 캡처되는 pid만 빼서 중복 합산을 막고, 손자 이하는 따로 캡처한다.
+    private static List<int> KeepCaptureRoots(List<int> pids)
+    {
+        Dictionary<int, bool> isRoot = new Dictionary<int, bool>();
         List<int> keep = new List<int>();
-        foreach (KeyValuePair<int, List<int>> candidate in candidates)
+        foreach (int pid in pids)
         {
-            if (!candidate.Value.Exists(candidates.ContainsKey)) keep.Add(candidate.Key);
+            if (IsCaptureRoot(pid, pids, isRoot)) keep.Add(pid);
         }
-        return FormatPidsJson(keep);
+        return keep;
+    }
+
+    // 부모가 목록에 있고 그 부모가 캡처될 때만 부모 캡처에 들어간다. A→B→C면 A·C를 캡처한다.
+    private static bool IsCaptureRoot(int pid, List<int> pids, Dictionary<int, bool> isRoot)
+    {
+        bool result;
+        if (isRoot.TryGetValue(pid, out result)) return result;
+        isRoot[pid] = false; // pid 재사용으로 부모 고리가 생겨도 끝나게 한다.
+        int parent = GetParentProcessId(pid);
+        result = !(parent > 0 && parent != pid && pids.Contains(parent) && IsCaptureRoot(parent, pids, isRoot));
+        isRoot[pid] = result;
+        return result;
     }
 
     // ponytail: 부모 pid만 따라 올라가고 pid 재사용은 무시한다(드물게 무관한 앱 하나를 빼먹을 수 있음). 필요하면 생성 시각 비교 추가.
@@ -614,35 +632,11 @@ internal static class Program
         return pids;
     }
 
-    // 캡처는 IncludeTargetProcessTree 모드라 조상 pid 하나가 자손 전체의 오디오를 잡는다.
-    // 다른 선택 pid의 자손인 pid를 캡처하면 같은 오디오가 중복 합산되어
-    // 음이 증폭/클리핑되고 콤 필터로 먹먹해지므로, 트리 루트만 남긴다.
+    // 캡처는 IncludeTargetProcessTree 모드라 부모 pid 캡처에 직계 자식 오디오가 들어온다.
+    // 그 자식을 또 캡처하면 같은 오디오가 중복 합산되어 음이 증폭/클리핑되고 콤 필터로 먹먹해지므로 뺀다.
     private static void WriteDedupedPids(List<int> pids)
     {
-        Dictionary<int, HashSet<int>> trees = new Dictionary<int, HashSet<int>>();
-        foreach (int pid in pids)
-        {
-            if (!trees.ContainsKey(pid)) trees[pid] = GetProcessTreePids(pid);
-        }
-
-        List<int> keep = new List<int>();
-        foreach (int pid in pids)
-        {
-            bool covered = false;
-            foreach (int other in pids)
-            {
-                if (other == pid) continue;
-                HashSet<int> otherTree;
-                if (!trees.TryGetValue(other, out otherTree)) continue;
-                if (otherTree.Contains(pid))
-                {
-                    covered = true;
-                    break;
-                }
-            }
-            if (!covered) keep.Add(pid);
-        }
-
+        List<int> keep = KeepCaptureRoots(pids);
         if (keep.Count == 0) keep = pids;
         Console.WriteLine(FormatPidsJson(keep));
     }

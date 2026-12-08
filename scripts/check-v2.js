@@ -238,6 +238,7 @@ const checks = [
   [app.includes("createSystemSendTrack") && app.includes("syncSystemEchoFilterRemoteSources"), "windows loopback echo reducer processes system send track"],
   [app.includes("makeSystemEchoFilterTap") && app.includes("delayTime.value"), "windows loopback echo reducer uses delayed inverse taps"],
   [helperSource.includes("VAD\\\\Process_Loopback") && helperSource.includes("IncludeTargetProcessTree"), "windows native process loopback helper uses include target process tree"],
+  [/WriteDedupedPids[\s\S]{0,400}KeepCaptureRoots\(pids\)/.test(helperSource) && helperSource.includes("FormatPidsJson(KeepCaptureRoots(candidates))") && !/WriteDedupedPids[\s\S]{0,400}GetProcessTreePids/.test(helperSource), "windows loopback dedupe folds only direct children into a captured parent (grandchildren are not in the tree capture)"],
   [main.includes("start-program-audio-capture") && preload.includes("startProgramAudioCapture"), "electron exposes native program audio capture IPC"],
   [app.includes("startProgramSystemAudioShare") && app.includes("getProgramSystemAudioStream"), "renderer can create program-only system audio track"],
   [app.includes("  if (state.programAudioProcess) stopProgramAudioProcess().catch(() => {});") && app.includes("else if (pids.length) await desktop.startProgramAudioCapture(pids);"), "leaving a room stops program capture; program share can start with nothing selected"],
