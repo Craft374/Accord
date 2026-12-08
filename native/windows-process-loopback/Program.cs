@@ -636,9 +636,32 @@ internal static class Program
     // 그 자식을 또 캡처하면 같은 오디오가 중복 합산되어 음이 증폭/클리핑되고 콤 필터로 먹먹해지므로 뺀다.
     private static void WriteDedupedPids(List<int> pids)
     {
-        List<int> keep = KeepCaptureRoots(pids);
+        List<int> keep = KeepCaptureRoots(ReplaceSteamWithWebHelper(pids));
         if (keep.Count == 0) keep = pids;
         Console.WriteLine(FormatPidsJson(keep));
+    }
+
+    // Steam을 고르면 상점 영상·알림 소리(steamwebhelper)만 잡는다. steam.exe를 캡처하면 바로 밑에서 실행된 게임까지 섞인다.
+    // 소리 내는 프로세스는 steamwebhelper 본체의 직계 자식이라, 본체만 잡으면 나중에 뜬 것도 들어온다.
+    private static List<int> ReplaceSteamWithWebHelper(List<int> pids)
+    {
+        List<int> result = new List<int>();
+        foreach (int pid in pids)
+        {
+            if (!String.Equals(GetSafeProcessName(pid), "steam", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!result.Contains(pid)) result.Add(pid);
+                continue;
+            }
+            foreach (Process helper in Process.GetProcessesByName("steamwebhelper"))
+            {
+                using (helper)
+                {
+                    if (GetParentProcessId(helper.Id) == pid && !result.Contains(helper.Id)) result.Add(helper.Id);
+                }
+            }
+        }
+        return result;
     }
 
     private static string FormatPidsJson(List<int> pids)

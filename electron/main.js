@@ -540,6 +540,7 @@ function setupNavigation() {
 
     // 캡처는 프로세스 트리 포함 모드라 부모 캡처에 직계 자식 오디오가 들어온다(손자 이하는 안 들어옴).
     // 그 자식을 또 캡처하면 같은 오디오가 중복 합산되므로(증폭/클리핑 + 콤 필터) 헬퍼가 걸러 준다.
+    // Steam은 헬퍼가 steamwebhelper로 바꿔 준다(게임 소리 제외). 그래서 pid가 하나여도 헬퍼를 거친다.
     const pids = await dedupeProgramAudioPids(helperInfo, rawList);
     console.log(`program audio capture pids: raw=${rawList.join(",")} deduped=${pids.join(",")}`);
 
@@ -788,7 +789,7 @@ function getDisplayDiagnostics() {
 }
 
 function dedupeProgramAudioPids(helperInfo, pids) {
-  if (pids.length <= 1) return Promise.resolve(pids);
+  if (!pids.length) return Promise.resolve(pids);
   return new Promise((resolve) => {
     execFile(helperInfo.path, ["dedupe", "--pids", pids.join(",")], {
       cwd: helperInfo.cwd,
