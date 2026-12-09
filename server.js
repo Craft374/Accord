@@ -35,7 +35,7 @@ const TRUST_PROXY = process.env.TRUST_PROXY === "1";
 // 0 이면 새 가입을 막는다(서버 주인이 서버 앱/CLI 로 미리 만든 계정만 로그인).
 const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== "0";
 const MAX_ROOM_LIMIT = 8;
-const MEMO_SEARCH_INTERVAL_MS = 150; // memo:search 는 키 입력마다 오므로 최소 간격만 둔다(채널 메모 파일을 읽는다)
+const MEMO_SEARCH_PER_SEC = 8; // memo:search 는 키 입력 · 미리보기마다 온다(요청마다 채널 메모 파일을 읽는다)
 const MEMO_MAX_OPEN = 2; // 분할보기로 한 연결이 동시에 볼 수 있는 메모 수
 const PUBLIC_DIR = path.join(__dirname, "public");
 
@@ -3372,8 +3372,8 @@ function handleMemoMessage(client, message) {
     case "memo:search": {
       // 한 채널의 메모 본문을 찾는다(빠른 이동 · 이 메모를 가리키는 메모 · 미리보기). 열려 있는 메모는 저장 전 편집까지 본다.
       const now = Date.now();
-      if (now - (client.memoSearchAt || 0) < MEMO_SEARCH_INTERVAL_MS) return true;
-      client.memoSearchAt = now;
+      if (now - (client.memoSearchStart || 0) > 1000) { client.memoSearchStart = now; client.memoSearchCount = 0; }
+      if (++client.memoSearchCount > MEMO_SEARCH_PER_SEC) return true;
       const channelId = String(message.channelId || "");
       const channel = store.getChannel(channelId);
       if (!channel || !store.isChannelMember(channelId, client.userId, client.isAdmin)) return true;

@@ -8191,6 +8191,65 @@ function hideRoomPeek() {
   if (dom.roomPeek) dom.roomPeek.hidden = true;
 }
 
+// ===== 메모 옆 칸: 목차 · 이 메모를 가리키는 메모 =====
+// 오른쪽 멤버 칸 위에 붙는다. 목차는 지금 글에서 바로 뽑고, 가리키는 메모는 서버에 "[[방이름" 으로 찾는다(방이 바뀔 때만).
+function scheduleMemoSide() {
+  clearTimeout(state.memoSideTimer);
+  state.memoSideTimer = setTimeout(renderMemoSide, 250);
+}
+function memoOutline(text) {
+  const out = [];
+  let fenced = false;
+  let offset = 0;
+  for (const line of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    const h = !fenced && /^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (h) out.push({ level: h[1].length, text: h[2], offset });
+    offset += line.length + 1;
+  }
+  return out;
+}
+function renderMemoSide() {
+  if (!dom.memberList) return;
+  dom.memberList.querySelector(".memo-side")?.remove();
+  const m = state.memo;
+  const channel = currentChannel();
+  const open = Boolean(m && channel && document.body.classList.contains("memo-open"));
+  dom.memberList.classList.toggle("solo-memo", open && (channel.members || []).length <= 1);
+  if (!open) { state.memoSide = null; return; }
+  const room = channel.rooms.find((r) => r.id === m.roomId);
+  if (!room) return;
+  if (state.memoSide?.roomId !== room.id || state.memoSide.name !== room.name) {
+    state.qs.reqId = (state.qs.reqId || 0) + 1;
+    state.memoSide = { roomId: room.id, name: room.name, reqId: state.qs.reqId, links: null };
+    sendSocket({ type: "memo:search", reqId: state.memoSide.reqId, channelId: channel.id, q: `[[${room.name}` });
+  }
+  const side = el("div", "memo-side");
+  const outline = memoOutline(m.pane.controller?.getText() || m.doc || "");
+  side.append(el("div", "member-head", "목차"));
+  if (!outline.length) side.append(el("p", "memo-side-empty", "# 제목을 쓰면 여기에 목차가 생깁니다."));
+  for (const h of outline.slice(0, 40)) {
+    const b = el("button", `memo-side-row h${h.level}`, h.text);
+    b.type = "button";
+    b.dataset.memoJump = String(h.offset);
+    side.append(b);
+  }
+  const links = (state.memoSide.links || []).filter((hit) => hit.roomId !== room.id);
+  side.append(el("div", "member-head", "이 메모를 가리키는 메모"));
+  if (state.memoSide.links === null) side.append(el("p", "memo-side-empty", "찾는 중…"));
+  else if (!links.length) side.append(el("p", "memo-side-empty", `다른 메모에 [[${room.name}]] 을 쓰면 여기에 나옵니다.`));
+  for (const hit of links) {
+    const r = channel.rooms.find((x) => x.id === hit.roomId);
+    if (!r) continue;
+    const b = el("button", "memo-side-row link");
+    b.type = "button";
+    b.dataset.memoLink = r.id;
+    b.append(el("b", "", `📝 ${r.name}`), el("small", "", hit.snippet.trim()));
+    side.append(b);
+  }
+  dom.memberList.prepend(side);
+}
+
 // ===== 채널 홈 =====
 // 방을 하나도 안 열었을 때 가운데에 보이는 화면. 서버에 따로 묻지 않고 이미 가진 것(최근 연 메모 · 접속 현황 · 안 읽음)만 쓴다.
 function readRecentMemos() {
@@ -8657,6 +8716,7 @@ function renderMemberList() {
     if (actions.childElementCount) row.append(actions);
     dom.memberList.append(row);
   }
+  renderMemoSide();
 }
 
 function makeBadge(text) {
@@ -9853,6 +9913,13 @@ function roomMoveMenuItems(kind, id, pos) {
 }
 
 function bindRoomDragEvents() {
+  dom.memberList?.addEventListener("click", (event) => {
+    const jump = event.target?.closest?.("[data-memo-jump]");
+    const controller = state.memo?.pane.controller;
+    if (jump && controller) { controller.setSelection(Number(jump.dataset.memoJump) || 0); controller.focus(); return; }
+    const link = event.target?.closest?.("[data-memo-link]");
+    if (link) openRoom(link.dataset.memoLink, "memo");
+  });
   dom.mainHome?.addEventListener("click", (event) => {
     const target = event.target?.closest?.("[data-home-open], [data-home-call]");
     if (!target) return;
@@ -13549,6 +13616,7 @@ function setActiveMemoPane(pane) {
   activeMemoPane = pane;
   state.memo = pane.session;
   renderMemoPaneChrome();
+  scheduleMemoSide();
   const m = state.memo;
   if (!m) {
     setMemoStatus("왼쪽 방 목록이나 탭에서 메모를 고르세요", "muted");
@@ -13664,6 +13732,7 @@ function closeMemoView() {
   exitFocusMode();
   renderMemoTabs();
   renderRooms();
+  renderMemoSide();
 }
 
 // 탭 하나만 닫는다. 창에 떠 있던 탭이면 그 창은 옆 탭으로 넘어가고, 넘어갈 탭이 없으면 창을 줄이거나 패널을 닫는다.
@@ -14225,6 +14294,7 @@ function renderMemoCursors(m) {
 
 function renderMemoPreview(m = state.memo) {
   if (!m) return;
+  if (m === state.memo) scheduleMemoSide();
   m.pane.preview.innerHTML = renderMarkdown(m.pane.controller?.getText() || "", m.folds);
   hydrateLinkImagePreviews(m.pane.preview);
 }
