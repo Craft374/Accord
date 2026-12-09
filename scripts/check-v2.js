@@ -258,6 +258,8 @@ const checks = [
   [app.includes("echoCancellation: isAndroidApp(),"), "echo cancellation is on only for the android app mic (phone speaker + mic)"],
   [app.includes("reconnectAttempts > RECONNECT_MAX_ATTEMPTS && !isAndroidApp()"), "android app keeps reconnecting on flaky mobile networks"],
   [/#cropModal\s*\{\s*z-index:\s*70/.test(css), "crop modal stacks above the auth overlay (register avatar)"],
+  [dataStore.includes("CHANNEL_TEMPLATES") && dataStore.includes("Object.hasOwn(CHANNEL_TEMPLATES, template)") && app.includes('sendSocket({ type: "channel:create", name, template })'), "new channel picks solo/team starting rooms (whitelisted template)"],
+  [app.includes('hideAuthOverlay(message.action === "login" || message.action === "register")') && !app.includes("registerPassword2"), "login screen animates out only on real login/register, signup has no password confirm"],
   [/function bindScreenViewerPinch\(\)/.test(app) && app.includes("  bindScreenViewerPinch();"), "screen share view supports pinch zoom on touch"],
   [app.includes('sendAndroidControl({ type: "launcher" })') && app.includes("dom.launcherButton.hidden = !desktop.isDesktop && !isAndroidApp()"), "android app can go back to the server address screen"],
   [html.includes("programAudioList") && app.includes("data-program-audio-pid"), "program audio selection uses checkbox list"],

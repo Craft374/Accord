@@ -1494,7 +1494,7 @@ function handleChannelMessage(client, message) {
       sendChannels(client);
       return true;
     case "channel:create": {
-      const result = store.createChannel(client.userId, message.name);
+      const result = store.createChannel(client.userId, message.name, String(message.template || ""));
       if (result.error) return channelError(client, result.error);
       logServer(`channel create name=${result.channel.name} invite=${result.channel.inviteCode}`, client);
       sendChannels(client);

@@ -7,10 +7,39 @@ const savedList = document.querySelector("#savedServers");
 const SAVED_SERVERS_KEY = "accordSavedServers";
 
 // 안드로이드 앱(android/)은 처음에 데모 서버를 채워 둔다.
-input.value = localStorage.getItem("voiceChatServerUrl") || window.AccordAndroid?.defaultServer?.() || "https://localhost:25565";
+// 처음이면 비워 두고 예시만 보여 준다(예전엔 localhost 가 미리 들어가 있어 헷갈렸다).
+input.value = localStorage.getItem("voiceChatServerUrl") || window.AccordAndroid?.defaultServer?.() || "";
 
 showVersions();
 renderSavedServers();
+bindLook();
+
+// 라이트/다크 스위치(빛이 위 ↔ 아래로 옮겨 감)와 마우스 위치 빛. 서버 로그인 화면과 같은 동작.
+function bindLook() {
+  const root = document.body;
+  const toggle = document.querySelector("#themeToggle");
+  const glow = document.querySelector("#glow");
+  const setDark = (dark) => {
+    root.classList.toggle("dark", dark);
+    toggle?.setAttribute("aria-checked", String(dark));
+  };
+  const saved = localStorage.getItem("accordAuthTheme");
+  setDark(saved ? saved === "dark" : !window.matchMedia?.("(prefers-color-scheme: light)").matches);
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add("ready")));
+  toggle?.addEventListener("click", () => {
+    const dark = !root.classList.contains("dark");
+    setDark(dark);
+    localStorage.setItem("accordAuthTheme", dark ? "dark" : "light");
+  });
+  let idleTimer = 0;
+  addEventListener("pointermove", (event) => {
+    if (!glow) return;
+    glow.style.translate = `${event.clientX}px ${event.clientY}px`;
+    if (root.classList.contains("glow-on")) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => root.classList.add("glow-on"), 200);
+  });
+}
 
 // 저장된 서버 목록: 들어가기를 누른 주소가 맨 앞에 쌓인다. 누르면 바로 접속, ✕ 로 삭제.
 function loadSavedServers() {

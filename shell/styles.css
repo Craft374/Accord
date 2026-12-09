@@ -6,20 +6,20 @@
   font-display: swap;
 }
 
+/* 서버 연결 화면: 서버 로그인 화면(public 의 .auth-overlay)과 같은 모양 — 밝은 카드 + 로고색 빛, 라이트/다크 전환 */
 :root {
+  --bg: #f7f7fa; --card: #fff; --line: #e7e7ee; --input-line: #dcdce4; --input: #fff;
+  --text: #1d1d28; --sub: #6b6b7b; --faint: #8a8a98; --soft: #f1f1f5;
+  --accent: #5865f2; --accent-strong: #4752c4;
+  color-scheme: light;
+}
+.dark {
+  --bg: #16171a; --card: #1f2024; --line: #2c2d33; --input-line: #34353c; --input: #16171a;
+  --text: #f2f3f5; --sub: #9a9aa6; --faint: #7a7a86; --soft: #2c2d33;
   color-scheme: dark;
-  --bg: #0d1117;
-  --panel: #161b22;
-  --line: #30363d;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #2f81f7;
-  --accent-strong: #1f6feb;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -30,146 +30,72 @@ body {
   font-family:
     "Pretendard Variable", Inter, ui-sans-serif, system-ui, -apple-system,
     BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
+.ready, .ready :is(.panel, input, .saved-servers button, .theme) { transition: background-color .45s, border-color .45s, color .45s; }
 
-.launcher {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
+/* 로고색 빛: 평소 가만히 있고, 라이트(위) ↔ 다크(아래)를 바꿀 때만 옮겨 간다 */
+.sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.blob { position: absolute; top: -34vh; width: 58vw; height: 66vh; border-radius: 50%; filter: blur(70px); opacity: var(--o); }
+.ready .blob { transition: transform 1s cubic-bezier(.65, 0, .35, 1), opacity .6s; }
+.blob.a { left: -8vw; background: #5865f2; --o: .6; }
+.blob.b { left: 22vw; background: #ff7eb6; --o: .45; transition-delay: .07s; }
+.blob.c { right: -10vw; background: #35d9b8; --o: .5; transition-delay: .14s; }
+.dark .blob { transform: translateY(100vh); }
+.dark .blob.a { --o: .4; } .dark .blob.b { --o: .26; } .dark .blob.c { --o: .32; }
+/* 마우스 위치 빛: 처음 멈춘 때부터 그 자리에서 10초에 걸쳐 커지며 밝아진다(흰 바탕에서 커서 찾기용) */
+.glow { position: absolute; left: 0; top: 0; width: 240px; height: 240px; margin: -120px 0 0 -120px; border-radius: 50%;
+  background: radial-gradient(circle, #7c86ff 0%, #b98cff 30%, #ff7eb6 50%, transparent 70%); filter: blur(36px); opacity: 0; scale: 0; }
+.glow-on .glow { opacity: .22; scale: 1; transition: opacity 10s ease-in, scale 10s cubic-bezier(.2, .6, .3, 1); }
+.dark.glow-on .glow { opacity: .16; }
 
-.panel {
-  width: min(460px, 100%);
-  display: grid;
-  gap: 18px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 24px;
-}
+.theme { position: fixed; top: 20px; right: 20px; z-index: 1; width: 76px; height: 38px; padding: 0; border-radius: 99px; cursor: pointer;
+  background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--input-line); box-shadow: 0 4px 14px #1018281a; backdrop-filter: blur(10px); }
+.theme .knob { position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #ffb547, #ff7eb6); box-shadow: 0 2px 6px #ff7eb666;
+  transition: transform .5s cubic-bezier(.65, 0, .35, 1); }
+.theme svg { position: absolute; top: 10px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: color .5s; }
+.theme .sun { left: 10px; color: #fff; } .theme .moon { right: 10px; color: #a0a0ad; }
+.dark .theme .knob { transform: translateX(38px); background: linear-gradient(135deg, #5865f2, #35d9b8); box-shadow: 0 2px 8px #5865f266; }
+.dark .theme .sun { color: #6c6c78; } .dark .theme .moon { color: #fff; }
 
-.eyebrow,
-.hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
+.launcher { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 48px 20px; }
+.wrap { width: min(400px, 100%); }
+.logo { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 22px; font-weight: 800; font-size: 19px; letter-spacing: -.02em; }
+.logo svg { width: 36px; height: 36px; filter: drop-shadow(0 4px 10px #5865f240); }
 
-h1 {
-  margin: 0;
-  font-size: 30px;
-  letter-spacing: 0;
-}
+.panel { padding: 28px 28px 24px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px #10182808, 0 16px 40px -8px #1018281a; }
+.dark .panel { box-shadow: inset 0 1px 0 #ffffff0a, 0 20px 50px -10px #000a; }
+h1 { margin: 0; font-size: 21px; letter-spacing: -.03em; text-align: center; }
+.lead { margin: 6px 0 20px; text-align: center; color: var(--sub); font-size: 13.5px; }
+.lead b { color: var(--text); }
 
-form,
-label {
-  display: grid;
-  gap: 10px;
-}
+form, label { display: grid; gap: 8px; }
+form { gap: 10px; }
+label span { font-size: 12.5px; font-weight: 600; opacity: .85; }
+.hint { margin: -2px 0 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
 
-label span {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 750;
-}
+input, button { font: inherit; }
+input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--input-line); border-radius: 10px; background: var(--input); color: var(--text); outline: none; font-size: 14px; }
+input::placeholder { color: var(--faint); opacity: .7; }
+input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px #5865f226; }
 
-input,
-button {
-  min-height: 44px;
-  border-radius: 8px;
-  font: inherit;
-}
-
-input {
-  width: 100%;
-  border: 1px solid var(--line);
-  background: #0d1117;
-  color: var(--text);
-  padding: 0 12px;
-  outline: none;
-}
-
-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(47, 129, 247, 0.2);
-}
-
-button {
-  border: 0;
-  background: var(--accent);
-  color: white;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-button:hover {
-  background: var(--accent-strong);
-}
-
-/* 좌하단 버전 표시(클라이언트 · 마지막으로 확인한 서버) */
-.launcher-version {
-  position: fixed;
-  left: 14px;
-  bottom: 12px;
-  display: flex;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-  pointer-events: none;
-}
-
-.launcher-version span::before {
-  content: "";
-}
-
-.launcher-version span + span::before {
-  content: "· ";
-}
+button[type="submit"] { height: 44px; margin-top: 4px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; font-size: 14.5px; cursor: pointer;
+  box-shadow: 0 1px 2px #10182814, inset 0 1px 0 #ffffff26; }
+button[type="submit"]:hover { background: var(--accent-strong); }
+button[type="submit"]:disabled { opacity: .6; cursor: default; }
 
 /* 저장된 서버 목록 */
-.saved-servers {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.saved-servers { display: grid; gap: 6px; margin: 18px 0 0; padding: 16px 0 0; list-style: none; border-top: 1px solid var(--line); }
+.saved-servers:empty { display: none; }
+.saved-servers li { display: flex; gap: 6px; }
+.saved-servers button { height: 42px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-weight: 600; cursor: pointer; }
+.saved-servers button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.saved-server-pick { flex: 1; min-width: 0; overflow: hidden; padding: 0 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.saved-server-remove { width: 42px; color: var(--faint); }
 
-.saved-servers:empty {
-  display: none;
-}
+/* 좌하단 버전 표시(클라이언트 · 마지막으로 확인한 서버) */
+.launcher-version { position: fixed; left: 14px; bottom: 12px; display: flex; gap: 8px; color: var(--faint); font-size: 12px; line-height: 1.4; pointer-events: none; }
+.launcher-version span::before { content: ""; }
+.launcher-version span + span::before { content: "· "; }
 
-.saved-servers li {
-  display: flex;
-  gap: 6px;
-}
-
-.saved-servers button {
-  min-height: 36px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.saved-servers button:hover {
-  background: #21262d;
-}
-
-.saved-server-pick {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0 12px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.saved-server-remove {
-  width: 36px;
-  color: var(--muted);
-}
+@media (prefers-reduced-motion: reduce) { .blob, .glow { transition: none !important; } }

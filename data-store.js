@@ -495,10 +495,18 @@ function newId() {
   return crypto.randomBytes(8).toString("hex");
 }
 
-function createChannel(ownerId, name) {
+// 새 채널에 처음 만들어 둘 방. template 이 없으면(옛 클라이언트) 예전처럼 일반 통화 + 공지.
+const CHANNEL_TEMPLATES = {
+  solo: [["첫 메모", "memo"], ["할 일", "memo"]],
+  team: [["첫 메모", "memo"], ["일반", "voice"], ["잡담", "chat"]],
+  default: [["일반", "voice"], ["공지", "chat"]],
+};
+
+function createChannel(ownerId, name, template) {
   if (!ownerId) return { error: "로그인이 필요합니다." };
-  const voiceRoom = { id: newId(), name: "일반", type: "voice", limit: DEFAULT_ROOM_LIMIT };
-  const chatRoom = { id: newId(), name: "공지", type: "chat" };
+  const rooms = (Object.hasOwn(CHANNEL_TEMPLATES, template) ? CHANNEL_TEMPLATES[template] : CHANNEL_TEMPLATES.default).map(([roomName, type]) => (
+    type === "voice" ? { id: newId(), name: roomName, type, limit: DEFAULT_ROOM_LIMIT } : { id: newId(), name: roomName, type }
+  ));
   const channel = {
     id: newId(),
     name: cleanChannelName(name),
@@ -511,11 +519,8 @@ function createChannel(ownerId, name) {
     emojis: [], // 커스텀 이모지 [{ id, name, url, by, at }]
     fonts: [], // 업로드한 공유 글꼴 [{ id, name, url, by, at }]
     roomGroups: [], // 방 목록 그룹 메타데이터. 중첩·혼합 순서는 roomLayout에 저장한다.
-    rooms: [voiceRoom, chatRoom],
-    roomLayout: [
-      { kind: "room", id: voiceRoom.id },
-      { kind: "room", id: chatRoom.id },
-    ],
+    rooms,
+    roomLayout: rooms.map((room) => ({ kind: "room", id: room.id })),
     createdAt: Date.now(),
   };
   channelsDb.channels.push(channel);

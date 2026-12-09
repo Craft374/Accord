@@ -240,6 +240,10 @@ const dom = {
   channelModalClose: document.querySelector("#channelModalClose"),
   channelTabCreate: document.querySelector("#channelTabCreate"),
   channelTabJoin: document.querySelector("#channelTabJoin"),
+  channelWelcome: document.querySelector("#channelWelcome"),
+  channelWho: document.querySelector("#channelWho"),
+  channelMade: document.querySelector("#channelMade"),
+  channelModalTitle: document.querySelector("#channelModalTitle"),
   channelCreateForm: document.querySelector("#channelCreateForm"),
   channelCreateName: document.querySelector("#channelCreateName"),
   channelJoinForm: document.querySelector("#channelJoinForm"),
@@ -506,11 +510,17 @@ const dom = {
   registerUsername: document.querySelector("#registerUsername"),
   registerDisplayName: document.querySelector("#registerDisplayName"),
   registerPassword: document.querySelector("#registerPassword"),
-  registerPassword2: document.querySelector("#registerPassword2"),
   registerEmail: document.querySelector("#registerEmail"),
   registerAvatar: document.querySelector("#registerAvatar"),
   registerAvatarPreview: document.querySelector("#registerAvatarPreview"),
   authMessage: document.querySelector("#authMessage"),
+  authLead: document.querySelector("#authLead"),
+  authSwitch: document.querySelector("#authSwitch"),
+  authThemeToggle: document.querySelector("#authThemeToggle"),
+  authGlow: document.querySelector("#authGlow"),
+  authServerHost: document.querySelector("#authServerHost"),
+  authServerChange: document.querySelector("#authServerChange"),
+  registerUsernameHint: document.querySelector("#registerUsernameHint"),
   profileChipButton: document.querySelector("#profileChipButton"),
   profileChipAvatar: document.querySelector("#profileChipAvatar"),
   profileChipName: document.querySelector("#profileChipName"),
@@ -1154,6 +1164,7 @@ function bindAuthEvents() {
     });
     dom.registerAvatar.value = "";
   });
+  bindAuthLookEvents();
 
   dom.profileChipButton?.addEventListener("click", () => toggleProfileModal(true));
   dom.openProfileButton?.addEventListener("click", () => {
@@ -1320,7 +1331,7 @@ function onAuthOk(message) {
   state.auth.user = message.user;
   state.auth.authed = true;
   applyAuthedUser(message.user);
-  hideAuthOverlay();
+  hideAuthOverlay(message.action === "login" || message.action === "register");
   setStatus("서버 연결", "good");
   updateControls();
   // 로그인 시점 채널 목록 요청(서버가 auth-ok 직후 자동으로도 보내지만 안전하게 한 번 더).
@@ -1390,14 +1401,9 @@ function submitRegister(event) {
   const username = dom.registerUsername.value.trim();
   const displayName = dom.registerDisplayName.value.trim() || username;
   const password = dom.registerPassword.value;
-  const password2 = dom.registerPassword2.value;
   const email = dom.registerEmail.value.trim();
   if (!username || !password) {
     setAuthMessage("아이디와 비밀번호를 입력해 주세요.");
-    return;
-  }
-  if (password !== password2) {
-    setAuthMessage("비밀번호가 일치하지 않습니다.");
     return;
   }
   setAuthMessage("가입 중...", true);
@@ -1446,6 +1452,7 @@ function logout() {
   state.auth.token = "";
   state.auth.user = null;
   state.auth.authed = false;
+  state.auth.welcomeShown = false;
   localStorage.removeItem("accordAuthToken");
   rememberServerToken("");
   if (dom.profileChipButton) dom.profileChipButton.hidden = true;
@@ -1472,17 +1479,101 @@ function setAuthTab(tab) {
   dom.authTabRegister?.classList.toggle("active", !login);
   if (dom.loginForm) dom.loginForm.hidden = !login;
   if (dom.registerForm) dom.registerForm.hidden = login;
-  if (dom.authHeading) dom.authHeading.textContent = login ? "로그인" : "회원가입";
+  if (dom.authHeading) dom.authHeading.textContent = login ? "다시 오셨네요" : "Accord 시작하기";
+  if (dom.authLead) dom.authLead.textContent = login ? "계정으로 로그인하고 채널로 들어가세요." : "1분이면 됩니다. 필요한 건 아이디와 비밀번호뿐입니다.";
+  if (dom.authSwitch) {
+    dom.authSwitch.innerHTML = login
+      ? '처음이세요? <button type="button" data-auth-tab="register">회원가입</button>'
+      : '이미 계정이 있나요? <button type="button" data-auth-tab="login">로그인</button>';
+  }
   setAuthMessage("");
+  (login ? dom.loginUsername : dom.registerUsername)?.focus();
 }
 
 function showAuthOverlay() {
-  if (dom.authOverlay) dom.authOverlay.hidden = false;
+  if (!dom.authOverlay) return;
+  clearTimeout(dom.authOverlay._leaveTimer);
+  dom.authOverlay.classList.remove("leaving");
+  dom.authOverlay.hidden = false;
 }
 
-function hideAuthOverlay() {
-  if (dom.authOverlay) dom.authOverlay.hidden = true;
+// animate: 직접 로그인 · 가입했을 때만 카드가 빠지고 앱 칸들이 차례로 들어온다(토큰 재접속 · 재연결은 바로 숨김).
+function hideAuthOverlay(animate = false) {
+  const overlay = dom.authOverlay;
+  if (!overlay) return;
   setAuthMessage("");
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!animate || overlay.hidden || reduce) {
+    overlay.hidden = true;
+    return;
+  }
+  overlay.classList.add("leaving");
+  clearTimeout(overlay._leaveTimer);
+  overlay._leaveTimer = setTimeout(() => {
+    overlay.hidden = true;
+    overlay.classList.remove("leaving");
+    const app = document.querySelector(".app");
+    if (!app) return;
+    app.classList.add("app-enter");
+    // 남은 transform 이 고정 위치 팝업을 어긋나게 하므로 끝나면 바로 뗀다.
+    setTimeout(() => app.classList.remove("app-enter"), 1100);
+  }, 700);
+}
+
+// 로그인 화면의 겉모습: 라이트/다크 스위치, 비밀번호 보기, 아이디 형식 안내, 마우스 위치 빛.
+function bindAuthLookEvents() {
+  const overlay = dom.authOverlay;
+  if (!overlay) return;
+  const setDark = (dark) => {
+    overlay.classList.toggle("auth-dark", dark);
+    dom.authThemeToggle?.setAttribute("aria-checked", String(dark));
+  };
+  const saved = localStorage.getItem("accordAuthTheme");
+  setDark(saved ? saved === "dark" : !window.matchMedia?.("(prefers-color-scheme: light)").matches);
+  // 처음 그릴 때는 빛이 위아래로 움직이지 않게 한 프레임 뒤에 전환을 켠다.
+  requestAnimationFrame(() => requestAnimationFrame(() => overlay.classList.add("auth-ready")));
+  dom.authThemeToggle?.addEventListener("click", () => {
+    const dark = !overlay.classList.contains("auth-dark");
+    setDark(dark);
+    localStorage.setItem("accordAuthTheme", dark ? "dark" : "light");
+  });
+  overlay.addEventListener("click", (event) => {
+    const eye = event.target.closest(".auth-eye");
+    if (eye) {
+      const input = eye.previousElementSibling;
+      input.type = input.type === "password" ? "text" : "password";
+      eye.textContent = input.type === "password" ? "보기" : "숨기기";
+      return;
+    }
+    const tab = event.target.closest("[data-auth-tab]");
+    if (tab) setAuthTab(tab.dataset.authTab);
+  });
+  if (dom.authServerHost) dom.authServerHost.textContent = location.host;
+  // 서버를 바꿀 곳(데스크톱 앱의 서버 주소 화면 · 안드로이드)이 있을 때만 "바꾸기"를 보인다.
+  if (dom.authServerChange) dom.authServerChange.hidden = !desktop.backToLauncher && !isAndroidApp();
+  dom.authServerChange?.addEventListener("click", confirmServerChange);
+  // 서버 규칙(data-store validateUsername)과 같은 형식만 미리 알려 준다. 중복 여부는 서버가 일부러 숨긴다.
+  dom.registerUsername?.addEventListener("input", () => {
+    const hint = dom.registerUsernameHint;
+    if (!hint) return;
+    const value = dom.registerUsername.value.trim().toLowerCase();
+    const bad = value && !/^[a-z0-9_.-]{3,20}$/.test(value);
+    hint.textContent = bad ? "영문 · 숫자 · . _ - 로 3~20자" : "";
+    hint.classList.toggle("err", Boolean(bad));
+  });
+  // 마우스 위치 빛: 흰 바탕에서 커서를 잃지 않게. 처음 멈춘 때부터 그 자리에서 10초에 걸쳐 커지며 밝아진다.
+  const glow = dom.authGlow;
+  let idleTimer = 0;
+  overlay.addEventListener("pointermove", (event) => {
+    if (!glow) return;
+    // body 에 UI 배율(zoom)이 걸려 있어 화면 좌표를 오버레이 안 좌표로 바꿔 준다.
+    const rect = overlay.getBoundingClientRect();
+    const ratio = overlay.offsetWidth / (rect.width || 1);
+    glow.style.translate = `${(event.clientX - rect.left) * ratio}px ${(event.clientY - rect.top) * ratio}px`;
+    if (overlay.classList.contains("glow-on")) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => overlay.classList.add("glow-on"), 200);
+  });
 }
 
 function setAuthMessage(text, ok = false) {
@@ -1922,6 +2013,11 @@ async function handleSocketMessage(message) {
       if (!stillExists) { rolePreview.active = false; rolePreview.kind = ""; rolePreview.id = ""; }
     }
     renderChannels();
+    // 채널이 하나도 없으면(가입 직후 등) 로그인마다 한 번 채널 만들기 · 참가 창을 띄운다.
+    if (state.auth.authed && !state.channels.length && !state.auth.welcomeShown) {
+      state.auth.welcomeShown = true;
+      openChannelModal({ welcome: true });
+    }
     registerAllCustomFonts();    // 업로드된 공유 글꼴을 브라우저에 등록
     syncMemoFontUi();            // 메모장 글꼴 선택/관리 버튼을 최신 채널 글꼴로 갱신
     renderPermsModal(); // 권한 모달이 열려 있으면 최신 데이터로 갱신
@@ -1942,10 +2038,17 @@ async function handleSocketMessage(message) {
     state.currentChannelId = message.channelId || state.currentChannelId;
     renderChannels();
     closeChannelModal();
+    // 방금 만든 채널이면 첫 메모를 바로 연다.
+    if (state.openFirstMemo) {
+      state.openFirstMemo = false;
+      const memo = currentChannel()?.rooms?.find((room) => room.type === "memo");
+      if (memo) openRoom(memo.id, "memo");
+    }
     return;
   }
 
   if (message.type === "channel-error") {
+    state.openFirstMemo = false;
     setChannelModalMessage(message.message || "채널 작업에 실패했습니다.");
     setChannelMenuMessage(message.message || "채널 작업에 실패했습니다.");
     setRoomModalMessage(message.message || "방 작업에 실패했습니다.");
@@ -9710,12 +9813,20 @@ function bindChannelEvents() {
   dom.channelModal?.addEventListener("click", (e) => { if (e.target === dom.channelModal) closeChannelModal(); });
   dom.channelTabCreate?.addEventListener("click", () => setChannelModalTab("create"));
   dom.channelTabJoin?.addEventListener("click", () => setChannelModalTab("join"));
+  dom.channelWho?.addEventListener("click", (e) => {
+    const pick = e.target.closest("[data-template]");
+    if (!pick) return;
+    dom.channelWho.querySelectorAll("[data-template]").forEach((b) => b.classList.toggle("active", b === pick));
+    renderChannelMade();
+  });
   dom.channelCreateForm?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const name = dom.channelCreateName.value.trim();
-    if (!name) { setChannelModalMessage("채널 이름을 입력해 주세요."); return; }
+    // 이름은 비워도 된다: "닉네임의 채널"
+    const name = dom.channelCreateName.value.trim() || dom.channelCreateName.placeholder;
+    const template = dom.channelWho?.querySelector(".active")?.dataset.template || "solo";
     setChannelModalMessage("만드는 중...", true);
-    sendSocket({ type: "channel:create", name });
+    state.openFirstMemo = true;
+    sendSocket({ type: "channel:create", name, template });
   });
   dom.channelJoinForm?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -18085,14 +18196,27 @@ window.AccordMemoRender = {
   table: (rawRows) => renderMemoTable(rawRows.map(escapeHtmlText)),
 };
 
-function openChannelModal() {
+// welcome: 채널이 하나도 없는 사람이 처음 들어왔을 때(가입 직후 등) 인사말을 붙여 연다.
+function openChannelModal({ welcome = false } = {}) {
   if (!dom.channelModal) return;
   setChannelModalTab("create");
   setChannelModalMessage("");
+  const nick = state.auth.user?.displayName || state.auth.user?.username || "";
+  if (dom.channelModalTitle) dom.channelModalTitle.textContent = welcome && nick ? `환영합니다, ${nick}님` : "채널";
+  if (dom.channelWelcome) dom.channelWelcome.hidden = !welcome;
   dom.channelCreateName.value = "";
+  dom.channelCreateName.placeholder = nick ? `${nick}의 채널` : "새 채널";
   dom.channelJoinCode.value = "";
+  renderChannelMade();
   dom.channelModal.hidden = false;
   dom.channelCreateName.focus();
+}
+// 고른 방식(혼자/같이)에 따라 처음 만들어질 방을 미리 보여 준다(data-store CHANNEL_TEMPLATES 와 같게).
+function renderChannelMade() {
+  if (!dom.channelMade) return;
+  const team = dom.channelWho?.querySelector(".active")?.dataset.template === "team";
+  const rooms = team ? [["memo", "첫 메모"], ["voice", "일반"], ["chat", "잡담"]] : [["memo", "첫 메모"], ["memo", "할 일"]];
+  dom.channelMade.innerHTML = "만들어지는 방 " + rooms.map(([type, name]) => `<span data-type="${type}">${name}</span>`).join("");
 }
 function closeChannelModal() { if (dom.channelModal) dom.channelModal.hidden = true; }
 function setChannelModalTab(tab) {
