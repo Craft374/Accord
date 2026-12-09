@@ -256,6 +256,7 @@ const dom = {
   roomModalParent: document.querySelector("#roomModalParent"),
   roomModalConfirm: document.querySelector("#roomModalConfirm"),
   roomTypeGrid: document.querySelector("#roomTypeGrid"),
+  chatSideClose: document.querySelector("#chatSideClose"),
   quickSwitch: document.querySelector("#quickSwitch"),
   quickSwitchInput: document.querySelector("#quickSwitchInput"),
   quickSwitchList: document.querySelector("#quickSwitchList"),
@@ -9920,6 +9921,7 @@ function bindRoomDragEvents() {
     const link = event.target?.closest?.("[data-memo-link]");
     if (link) openRoom(link.dataset.memoLink, "memo");
   });
+  dom.chatSideClose?.addEventListener("click", closeChatView);
   dom.mainHome?.addEventListener("click", (event) => {
     const target = event.target?.closest?.("[data-home-open], [data-home-call]");
     if (!target) return;
@@ -10292,14 +10294,17 @@ function openRoom(roomId, roomType) {
     closeAiView();
     joinRoom(roomId);
   } else if (roomType === "chat") {
-    closeMemoView();
+    // 메모를 보고 있으면 메모(탭 포함)는 두고 채팅을 옆에 연다. 좁은 화면은 예전처럼 하나만.
+    const side = memoSessions().length > 0 && !window.matchMedia("(max-width: 920px)").matches;
+    if (!side) closeMemoView();
     closeDrawView();
     closeTableView();
     closeLogView();
     closeAiView();
     openChatRoom(roomId);
+    document.body.classList.toggle("chat-side", side && Boolean(state.activeChat));
   } else if (roomType === "memo") {
-    closeChatView();
+    if (!document.body.classList.contains("chat-side")) closeChatView();
     closeDrawView();
     closeTableView();
     closeLogView();
@@ -10417,7 +10422,7 @@ function closeChatView() {
   closeChatMentionMenu();
   closeEmojiPicker();
   clearChatInputPreview();
-  document.body.classList.remove("chat-open");
+  document.body.classList.remove("chat-open", "chat-side");
   exitFocusMode();
   renderRooms();
 }
@@ -13728,7 +13733,7 @@ function closeMemoView() {
   activeMemoPane = memoPanes[0];
   renderMemoPaneChrome();
   closeFontManager();
-  document.body.classList.remove("memo-open");
+  document.body.classList.remove("memo-open", "chat-side");
   exitFocusMode();
   renderMemoTabs();
   renderRooms();

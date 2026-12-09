@@ -8124,3 +8124,14 @@ body.in-call:is(.chat-open, .memo-open, .draw-open, .table-open, .log-open, .dm-
 /* 혼자 쓰는 채널에서 메모를 열면 멤버(나 혼자) 대신 목차만 보인다 */
 .member-list.solo-memo > :not(.memo-side) { display: none; }
 .member-list.solo-memo .memo-side { border-bottom: 0; }
+
+/* ─── 메모 옆 채팅 (메모를 연 채로 채팅방을 열면) ───── */
+.chat-side-close { display: none; }
+body.chat-side .chat-side-close { display: inline-grid; }
+body.chat-side .layout { grid-template-columns: 56px var(--rooms-w, 232px) minmax(0, 1fr) minmax(300px, 36%); }
+body.chat-side .layout.rooms-collapsed { grid-template-columns: 56px minmax(0, 1fr) minmax(300px, 36%); }
+body.chat-side .memo-panel { display: flex !important; }
+body.chat-side .chat-panel { display: flex !important; order: 1; }
+body.chat-side .member-list,
+body.chat-side .members-resize-handle,
+body.chat-side #chatFocusButton { display: none !important; }
