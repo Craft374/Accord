@@ -35,6 +35,7 @@ const TRUST_PROXY = process.env.TRUST_PROXY === "1";
 // 0 이면 새 가입을 막는다(서버 주인이 서버 앱/CLI 로 미리 만든 계정만 로그인).
 const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== "0";
 const MAX_ROOM_LIMIT = 8;
+const MEMO_SEARCH_INTERVAL_MS = 150; // memo:search 는 키 입력마다 오므로 최소 간격만 둔다(채널 메모 파일을 읽는다)
 const MEMO_MAX_OPEN = 2; // 분할보기로 한 연결이 동시에 볼 수 있는 메모 수
 const PUBLIC_DIR = path.join(__dirname, "public");
 
@@ -3366,6 +3367,33 @@ function handleMemoMessage(client, message) {
       const cursors = [...d.cursors.values()].filter((cur) => cur.clientId !== client.id);
       send(client, { type: "memo:state", roomId: ctx.room.id, text: d.text, rev: memoRev(d), cursors, font: d.font });
       broadcastPresence(); // 이 방을 보고 있다고 다른 사람에게 알림
+      return true;
+    }
+    case "memo:search": {
+      // 한 채널의 메모 본문을 찾는다(빠른 이동 · 이 메모를 가리키는 메모 · 미리보기). 열려 있는 메모는 저장 전 편집까지 본다.
+      const now = Date.now();
+      if (now - (client.memoSearchAt || 0) < MEMO_SEARCH_INTERVAL_MS) return true;
+      client.memoSearchAt = now;
+      const channelId = String(message.channelId || "");
+      const channel = store.getChannel(channelId);
+      if (!channel || !store.isChannelMember(channelId, client.userId, client.isAdmin)) return true;
+      const q = String(message.q || "").slice(0, 100).toLowerCase();
+      const peek = String(message.roomId || "");
+      const results = [];
+      for (const room of channel.rooms) {
+        if (room.type !== "memo" || (peek && room.id !== peek)) continue;
+        if (!store.canAccessRoom(channelId, room.id, client.userId, client.isAdmin)) continue;
+        const text = memoDocs.get(room.id)?.text ?? (store.getMemo(room.id).text || "");
+        if (peek) { results.push({ roomId: room.id, snippet: text.slice(0, 600) }); break; }
+        if (!q) continue;
+        const at = text.toLowerCase().indexOf(q);
+        if (at < 0) continue;
+        const start = text.lastIndexOf("\n", at) + 1;
+        const end = text.indexOf("\n", at);
+        results.push({ roomId: room.id, snippet: text.slice(start, end < 0 ? undefined : end).slice(0, 160) });
+        if (results.length >= 30) break;
+      }
+      send(client, { type: "memo:search-result", reqId: message.reqId, q: message.q, roomId: peek, results });
       return true;
     }
     case "memo:close": {

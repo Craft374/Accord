@@ -92,6 +92,7 @@
         <aside class="channel-panel">
           <header class="channel-panel-head">
             <h2 id="channelName">채널 없음</h2>
+            <button class="ghost small quick-switch-button" id="quickSwitchButton" type="button" title="빠른 이동 (⌘K / Ctrl+K)" aria-label="빠른 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
             <button class="ghost small channel-menu-button" id="channelMenuButton" type="button" hidden>⋯</button>
           </header>
           <label class="room-filter" id="roomFilterWrap" hidden>
@@ -1103,6 +1104,19 @@
         </div>
       </div>
     </div>
+
+    <!-- 빠른 이동(⌘K / Ctrl+K): 방 이름 · 메모 내용 찾기, 새 메모 만들기 -->
+    <div class="qs-backdrop" id="quickSwitch" hidden>
+      <div class="qs" role="dialog" aria-modal="true" aria-label="빠른 이동">
+        <div class="qs-in">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="quickSwitchInput" autocomplete="off" spellcheck="false" placeholder="방 이름이나 메모 내용" />
+          <kbd>esc</kbd>
+        </div>
+        <div class="qs-list" id="quickSwitchList" role="listbox"></div>
+      </div>
+    </div>
+    <div class="room-peek" id="roomPeek" hidden></div>
 
     <div class="modal-backdrop" id="roomModal" hidden>
       <div class="modal room-modal" role="dialog" aria-modal="true" aria-labelledby="roomModalTitle">
