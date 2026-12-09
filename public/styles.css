@@ -13,16 +13,17 @@
 
 :root {
   color-scheme: dark;
-  --bg-deepest: #1e1f22;
-  --bg-surface: #2b2d31;
-  --bg-base: #313338;
-  --bg-elevated: #383a40;
-  --bg-input: #1e1f22;
+  /* 차분한 무채색 다크(개편 시연 색). 푸른 기 없는 회색 단계: 가장 깊음 < 칸 < 본문 < 떠 있는 것 */
+  --bg-deepest: #151518;
+  --bg-surface: #1c1d21;
+  --bg-base: #222327;
+  --bg-elevated: #2a2b30;
+  --bg-input: #18191c;
   --line: rgba(255, 255, 255, 0.06);
-  --line-strong: rgba(255, 255, 255, 0.12);
-  --text: #dbdee1;
-  --heading: #f2f3f5;
-  --muted: #949ba4;
+  --line-strong: rgba(255, 255, 255, 0.11);
+  --text: #cfcfd4;
+  --heading: #e7e7ea;
+  --muted: #85858d;
   --blurple: #5865f2;
   --blurple-strong: #4752c4;
   --green: #23a559;
