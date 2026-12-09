@@ -7974,3 +7974,24 @@ body.ai-open .dm-panel { display: none !important; }
 .channel-made span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; background: var(--bg-elevated); color: var(--text); }
 .channel-made span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: #f0b44c; }
 .channel-made span[data-type="voice"]::before { background: var(--green); } .channel-made span[data-type="chat"]::before { background: var(--blurple); }
+
+/* 방 이름 거르기 */
+.room-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.room-filter[hidden] { display: none; }
+.room-filter:focus-within { border-color: var(--line-strong, var(--line)); }
+.room-filter svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.room-filter input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0; font-size: 12.5px; color: var(--text); }
+.room-filter input::-webkit-search-cancel-button { display: none; }
+.room-filter span { font-size: 10.5px; color: var(--muted); }
+.room-list.filtering .room-item[hidden],
+.room-list.filtering .room-group[hidden] { display: none; }

@@ -255,6 +255,9 @@ const dom = {
   roomModalParent: document.querySelector("#roomModalParent"),
   roomModalConfirm: document.querySelector("#roomModalConfirm"),
   roomTypeGrid: document.querySelector("#roomTypeGrid"),
+  roomFilter: document.querySelector("#roomFilter"),
+  roomFilterWrap: document.querySelector("#roomFilterWrap"),
+  roomFilterCount: document.querySelector("#roomFilterCount"),
   roomModalMessage: document.querySelector("#roomModalMessage"),
   roomRenameModal: document.querySelector("#roomRenameModal"),
   roomRenameClose: document.querySelector("#roomRenameClose"),
@@ -8006,6 +8009,29 @@ function renderRooms() {
 
   const layout = visibleRoomLayout(channel, normalizedRoomLayout(channel), owner);
   dom.roomList.append(buildRoomTree(channel, layout, owner, "", true));
+  if (dom.roomFilterWrap) dom.roomFilterWrap.hidden = channel.rooms.length < 6 && !dom.roomFilter?.value;
+  applyRoomFilter();
+}
+
+// 방 이름 거르기: 그려 둔 목록에서 안 맞는 방을 숨기고, 맞는 방이 든 그룹은 펼쳐 보인다(접힘 상태는 안 바꾼다).
+function applyRoomFilter() {
+  const q = (dom.roomFilter?.value || "").trim().toLowerCase();
+  dom.roomList.classList.toggle("filtering", Boolean(q));
+  if (dom.roomFilterCount) dom.roomFilterCount.textContent = "";
+  if (!q) return;
+  let hits = 0;
+  for (const item of dom.roomList.querySelectorAll(".room-item")) {
+    const match = (item.querySelector(".room-name")?.textContent || "").toLowerCase().includes(q);
+    item.hidden = !match;
+    if (match) hits += 1;
+  }
+  for (const group of [...dom.roomList.querySelectorAll(".room-group")].reverse()) {
+    const any = group.querySelector(".room-item:not([hidden])");
+    group.hidden = !any;
+    const kids = group.querySelector(".room-group-rooms");
+    if (kids && any) kids.hidden = false;
+  }
+  if (dom.roomFilterCount) dom.roomFilterCount.textContent = String(hits);
 }
 
 function legacyRoomLayout(channel) {
@@ -9580,8 +9606,15 @@ function roomMoveMenuItems(kind, id, pos) {
 }
 
 function bindRoomDragEvents() {
+  dom.roomFilter?.addEventListener("input", applyRoomFilter);
+  dom.roomFilter?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { dom.roomFilter.value = ""; applyRoomFilter(); dom.roomFilter.blur(); }
+    // Enter: 걸러진 첫 방을 연다.
+    if (event.key === "Enter" && !event.isComposing) dom.roomList.querySelector(".room-item:not([hidden]) .room-item-head")?.click();
+  });
   dom.roomList?.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || roomPointerDrag) return;
+    // 거르는 중엔 숨은 방이 있어 끌어 놓으면 순서가 틀어진다.
+    if (event.button !== 0 || roomPointerDrag || dom.roomList.classList.contains("filtering")) return;
     const channel = currentChannel();
     if (!channel || !canManageRooms(channel) || rolePreview.active) return;
     const item = event.target?.closest?.('.room-item.room-draggable[data-room-node-kind="room"]');

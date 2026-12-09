@@ -94,6 +94,11 @@
             <h2 id="channelName">채널 없음</h2>
             <button class="ghost small channel-menu-button" id="channelMenuButton" type="button" hidden>⋯</button>
           </header>
+          <label class="room-filter" id="roomFilterWrap" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="roomFilter" type="search" placeholder="방 이름으로 거르기" autocomplete="off" spellcheck="false" />
+            <span id="roomFilterCount"></span>
+          </label>
           <div class="room-list" id="roomList"></div>
           <div class="room-list-actions" id="roomListActions" hidden>
             <button class="room-add-button" data-room-add="1" type="button">+ 방</button>
