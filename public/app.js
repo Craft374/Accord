@@ -254,6 +254,7 @@ const dom = {
   roomModalName: document.querySelector("#roomModalName"),
   roomModalParent: document.querySelector("#roomModalParent"),
   roomModalConfirm: document.querySelector("#roomModalConfirm"),
+  roomTypeGrid: document.querySelector("#roomTypeGrid"),
   roomModalMessage: document.querySelector("#roomModalMessage"),
   roomRenameModal: document.querySelector("#roomRenameModal"),
   roomRenameClose: document.querySelector("#roomRenameClose"),
@@ -2013,6 +2014,7 @@ async function handleSocketMessage(message) {
       if (!stillExists) { rolePreview.active = false; rolePreview.kind = ""; rolePreview.id = ""; }
     }
     renderChannels();
+    resolvePendingRoomAdd();
     // 채널이 하나도 없으면(가입 직후 등) 로그인마다 한 번 채널 만들기 · 참가 창을 띄운다.
     if (state.auth.authed && !state.channels.length && !state.auth.welcomeShown) {
       state.auth.welcomeShown = true;
@@ -2049,6 +2051,7 @@ async function handleSocketMessage(message) {
 
   if (message.type === "channel-error") {
     state.openFirstMemo = false;
+    if (state.pendingRoomAdd) finishRoomAdd();
     setChannelModalMessage(message.message || "채널 작업에 실패했습니다.");
     setChannelMenuMessage(message.message || "채널 작업에 실패했습니다.");
     setRoomModalMessage(message.message || "방 작업에 실패했습니다.");
@@ -9841,11 +9844,17 @@ function bindChannelEvents() {
   dom.roomModal?.addEventListener("click", (e) => { if (e.target === dom.roomModal) closeRoomModal(); });
   dom.roomModalConfirm?.addEventListener("click", () => {
     const channel = currentChannel();
-    if (!channel) return;
+    if (!channel || state.pendingRoomAdd) return;
+    // 이름은 비워도 된다: 서버가 종류별 기본 이름(메모장 · 통화방 …)을 붙인다.
     const name = dom.roomModalName.value.trim();
-    const type = document.querySelector('input[name="roomType"]:checked')?.value || "voice";
-    if (!name) { setRoomModalMessage("방 이름을 입력해 주세요."); return; }
+    const type = document.querySelector('input[name="roomType"]:checked')?.value || "memo";
+    localStorage.setItem("accordLastRoomType", type);
     setRoomModalMessage("추가 중...", true);
+    dom.roomModalConfirm.disabled = true;
+    // 창은 서버가 답할 때까지 열어 둔다: 실패하면 이유를 여기 보여 주고, 성공하면 새 방을 바로 연다(channels 처리부).
+    state.pendingRoomAdd = { channelId: channel.id, type, known: new Set(channel.rooms.map((room) => room.id)) };
+    clearTimeout(state.pendingRoomAddTimer);
+    state.pendingRoomAddTimer = setTimeout(() => finishRoomAdd("응답이 없습니다. 연결을 확인하고 다시 눌러 주세요."), 8000);
     sendSocket({
       type: "channel:add-room",
       channelId: channel.id,
@@ -9853,8 +9862,13 @@ function bindChannelEvents() {
       roomType: type,
       parentGroupId: dom.roomModalParent?.value || "",
     });
-    closeRoomModal();
   });
+  dom.roomModalName?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    dom.roomModalConfirm?.click();
+  });
+  dom.roomTypeGrid?.addEventListener("change", updateRoomModalPlaceholder);
 
   // 채널 관리 모달
   dom.channelMenuClose?.addEventListener("click", closeChannelMenu);
@@ -18233,18 +18247,57 @@ function setChannelModalMessage(text, ok = false) {
   dom.channelModalMessage.classList.toggle("ok", Boolean(ok));
 }
 
+// parentGroupId 를 안 주면 지금 열어 둔 방이 있는 그룹에 만든다.
 function openRoomModal(parentGroupId = "") {
   if (!dom.roomModal) return;
   const channel = currentChannel();
   dom.roomModalName.value = "";
-  if (channel) fillRoomParentSelect(dom.roomModalParent, channel, parentGroupId);
+  if (channel) fillRoomParentSelect(dom.roomModalParent, channel, parentGroupId || currentRoomGroupId(channel));
   setRoomModalMessage("");
-  const voice = document.querySelector('input[name="roomType"][value="voice"]');
-  if (voice) voice.checked = true;
+  finishRoomAdd();
+  const last = localStorage.getItem("accordLastRoomType") || "memo";
+  const pick = document.querySelector(`input[name="roomType"][value="${CSS.escape(last)}"]`) || document.querySelector('input[name="roomType"][value="memo"]');
+  if (pick) pick.checked = true;
+  updateRoomModalPlaceholder();
   dom.roomModal.hidden = false;
   dom.roomModalName.focus();
 }
-function closeRoomModal() { if (dom.roomModal) dom.roomModal.hidden = true; }
+function closeRoomModal() { finishRoomAdd(); if (dom.roomModal) dom.roomModal.hidden = true; }
+// 방 추가 대기 끝내기: message 가 있으면 창에 남겨 보여 준다.
+function finishRoomAdd(message = "") {
+  clearTimeout(state.pendingRoomAddTimer);
+  state.pendingRoomAdd = null;
+  if (dom.roomModalConfirm) dom.roomModalConfirm.disabled = false;
+  if (message) setRoomModalMessage(message);
+}
+// channels 가 새로 오면 방금 추가한 방(전에 없던 같은 종류의 방)을 찾아 창을 닫고 연다.
+function resolvePendingRoomAdd() {
+  const pending = state.pendingRoomAdd;
+  if (!pending) return;
+  const channel = state.channels.find((c) => c.id === pending.channelId);
+  const room = channel?.rooms?.find((r) => !pending.known.has(r.id) && r.type === pending.type);
+  if (!room) return;
+  closeRoomModal();
+  if (state.currentChannelId === channel.id) openRoom(room.id, room.type);
+}
+const ROOM_DEFAULT_NAMES = { voice: "통화방", chat: "채팅방", memo: "메모장", draw: "그림판", table: "화이트보드", log: "전역 로그", ai: "AI방" };
+function updateRoomModalPlaceholder() {
+  const type = document.querySelector('input[name="roomType"]:checked')?.value || "memo";
+  if (dom.roomModalName) dom.roomModalName.placeholder = `비워 두면 “${ROOM_DEFAULT_NAMES[type] || "새 방"}”`;
+}
+// 지금 열어 둔 방(메모 · 채팅 · 통화 …)이 들어 있는 그룹 id. 없으면 "" (최상위).
+function currentRoomGroupId(channel) {
+  const openId = activeMemoPane?.session?.roomId || state.activeChat?.roomId || state.currentRoom?.id || state.draw?.roomId || state.table?.roomId || "";
+  if (!openId) return "";
+  const find = (nodes, parent) => {
+    for (const node of nodes || []) {
+      if (node.kind === "room" && node.id === openId) return parent;
+      if (node.kind === "group") { const hit = find(node.children, node.id); if (hit !== null) return hit; }
+    }
+    return null;
+  };
+  return find(normalizedRoomLayout(channel), "") || "";
+}
 function setRoomModalMessage(text, ok = false) {
   if (!dom.roomModalMessage) return;
   dom.roomModalMessage.textContent = text || "";
