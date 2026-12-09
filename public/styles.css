@@ -8145,3 +8145,12 @@ body.chat-side #chatFocusButton { display: none !important; }
 .call-ring-text b { color: var(--heading); font-size: 13.5px; }
 .call-ring-text small { color: var(--muted); font-size: 11.5px; }
 .call-ring button { min-height: 32px; padding: 0 14px; }
+/* 캡슐이 떠 있을 땐 아래 입력창 · 마지막 줄을 가리지 않게 띄운다 */
+body.in-call:is(.chat-open, .memo-open, .draw-open, .table-open, .log-open, .dm-open, .ai-open) .layout { padding-bottom: 60px; }
+@media (max-width: 580px) {
+  .call-capsule { max-width: calc(100vw - 16px); overflow-x: auto; }
+  .call-capsule-faces { display: none; }
+}
+@media (max-width: 920px) {
+  body.chat-side .chat-panel { display: none !important; }
+}

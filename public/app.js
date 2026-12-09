@@ -5918,6 +5918,8 @@ function focusablePanel() {
 }
 
 function enterFocusMode() {
+  // 메모 옆 채팅 중엔 메모만 집중모드로 보낸다(옆 채팅 닫기).
+  if (document.body.classList.contains("chat-side")) closeChatView();
   const panel = focusablePanel();
   if (!panel) {
     setMessage("집중모드는 채팅방 · 메모장 · 그림판 · 화이트보드에서 사용할 수 있습니다.");
@@ -8067,6 +8069,7 @@ function bindQuickSwitchEvents() {
     renderQuickSwitch();
     clearTimeout(state.qs.timer);
     const q = dom.quickSwitchInput.value.trim();
+    if (q.length < 2) { state.qs.results = []; renderQuickSwitch(); }
     if (q.length >= 2) state.qs.timer = setTimeout(() => requestMemoSearch(q), 220);
   });
   dom.quickSwitchInput?.addEventListener("keydown", (event) => {
@@ -8228,6 +8231,9 @@ function renderMemoSide() {
     state.qs.reqId = (state.qs.reqId || 0) + 1;
     state.memoSide = { roomId: room.id, name: room.name, reqId: state.qs.reqId, links: null };
     sendSocket({ type: "memo:search", reqId: state.memoSide.reqId, channelId: channel.id, q: `[[${room.name}` });
+    // 서버가 횟수 제한으로 버렸으면 다시 묻는다.
+    const reqId = state.memoSide.reqId;
+    setTimeout(() => { if (state.memoSide?.reqId === reqId && state.memoSide.links === null) { state.memoSide = null; renderMemoSide(); } }, 1500);
   }
   const side = el("div", "memo-side");
   const outline = memoOutline(m.pane.controller?.getText() || m.doc || "");
@@ -8239,7 +8245,10 @@ function renderMemoSide() {
     b.dataset.memoJump = String(h.offset);
     side.append(b);
   }
-  const links = (state.memoSide.links || []).filter((hit) => hit.roomId !== room.id);
+  // 서버는 "[[이름" 으로 찾으니 [[이름록]] 같은 다른 이름은 여기서 거른다.
+  // shortcut: 서버가 메모마다 첫 일치 줄만 주므로 같은 메모에 [[이름록]] 이 먼저 나오면 놓친다. 정확히 하려면 서버가 링크 목록을 뽑아야 한다.
+  const linkTo = ["]]", "|", "#"].map((end) => `[[${room.name}${end}`);
+  const links = (state.memoSide.links || []).filter((hit) => hit.roomId !== room.id && linkTo.some((t) => hit.snippet.includes(t)));
   side.append(el("div", "member-head", "이 메모를 가리키는 메모"));
   if (state.memoSide.links === null) side.append(el("p", "memo-side-empty", "찾는 중…"));
   else if (!links.length) side.append(el("p", "memo-side-empty", `다른 메모에 [[${room.name}]] 을 쓰면 여기에 나옵니다.`));
@@ -8310,21 +8319,17 @@ function renderHome() {
   const rooms = new Map(channel.rooms.filter((r) => canSeeRoom(channel, r)).map((r) => [r.id, r]));
   const me = state.auth.user?.id || "";
   const card = (title, body, extra = "") => `<div class="home-card${extra}"><div class="home-card-k">${title}</div>${body}</div>`;
-  const row = (room, text, meta, attrs = `data-home-open="${room.id}"`) => `<button type="button" class="home-row" ${attrs}><span class="home-row-ico">${escapeHtml((ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice).icon)}</span><span class="home-row-tx">${text}</span><span class="home-row-m">${meta}</span></button>`;
+  const row = (room, text, meta) => `<button type="button" class="home-row" data-home-open="${room.id}"><span class="home-row-ico">${escapeHtml((ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice).icon)}</span><span class="home-row-tx">${text}</span><span class="home-row-m">${meta}</span></button>`;
 
   const recent = readRecentMemos().filter((r) => rooms.has(r.id)).slice(0, 6);
   const recentBody = recent.length
     ? recent.map((r) => row(rooms.get(r.id), `<b>${escapeHtml(rooms.get(r.id).name)}</b>`, agoText(r.at))).join("")
     : '<p class="home-empty">아직 연 메모가 없습니다. 메모를 열면 여기 쌓입니다.</p>';
 
-  let callBody = "";
-  if (state.currentRoom) {
-    callBody = row(state.currentRoom, `<b>${escapeHtml(state.currentRoom.name)}</b> 에 들어가 있습니다`, "통화 화면", 'data-home-call="1"');
-  } else {
-    const live = [...rooms.values()].filter((r) => r.type === "voice" && (state.presence[r.id] || []).length);
-    callBody = live.map((r) => row(r, `<b>${escapeHtml(r.name)}</b> ${escapeHtml(state.presence[r.id].map((p) => p.name).join(", "))}`, "참가")).join("")
-      || '<p class="home-empty">지금 통화 중인 방이 없습니다.</p>';
-  }
+  // 통화 중이면 홈 대신 통화 화면이 보이므로 여기선 남의 통화만 보인다.
+  const live = [...rooms.values()].filter((r) => r.type === "voice" && (state.presence[r.id] || []).length);
+  const callBody = live.map((r) => row(r, `<b>${escapeHtml(r.name)}</b> ${escapeHtml(state.presence[r.id].map((p) => p.name).join(", "))}`, "참가")).join("")
+    || '<p class="home-empty">지금 통화 중인 방이 없습니다.</p>';
 
   const unread = [...rooms.values()].filter((r) => state.chatUnread[r.id]);
   const unreadBody = unread.map((r) => row(r, `<b>${escapeHtml(r.name)}</b>`, `${state.chatMentions[r.id] ? "@ · " : ""}${state.chatUnread[r.id]}개`)).join("")
@@ -8343,7 +8348,7 @@ function renderHome() {
     <div class="home-grid">
       ${card("이어서 쓰기", recentBody, " home-recent")}
       <div class="home-side">
-        ${card("통화", callBody, state.currentRoom || callBody.includes("home-row") ? " live" : "")}
+        ${card("통화", callBody, live.length ? " live" : "")}
         ${card(`안 읽은 메시지${unread.length ? ` <em>${unread.reduce((n, r) => n + state.chatUnread[r.id], 0)}개</em>` : ""}`, unreadBody)}
         ${viewing.length ? card("다른 사람이 보는 곳", viewing.slice(0, 6).join("")) : ""}
       </div>
@@ -9965,15 +9970,14 @@ function bindRoomDragEvents() {
   });
   dom.chatSideClose?.addEventListener("click", closeChatView);
   dom.mainHome?.addEventListener("click", (event) => {
-    const target = event.target?.closest?.("[data-home-open], [data-home-call]");
+    const target = event.target?.closest?.("[data-home-open]");
     if (!target) return;
-    if (target.dataset.homeCall) { showCallView(); return; }
     const room = currentChannel()?.rooms.find((r) => r.id === target.dataset.homeOpen);
     if (room) openRoom(room.id, room.type);
   });
-  dom.roomFilter?.addEventListener("input", applyRoomFilter);
+  dom.roomFilter?.addEventListener("input", renderRooms); // 새로 그린 뒤 거른다(지우면 숨김·펼침이 원래대로)
   dom.roomFilter?.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { dom.roomFilter.value = ""; applyRoomFilter(); dom.roomFilter.blur(); }
+    if (event.key === "Escape") { dom.roomFilter.value = ""; renderRooms(); dom.roomFilter.blur(); }
     // Enter: 걸러진 첫 방을 연다.
     if (event.key === "Enter" && !event.isComposing) dom.roomList.querySelector(".room-item:not([hidden]) .room-item-head")?.click();
   });
@@ -18691,12 +18695,12 @@ function resolvePendingRoomAdd() {
   const room = channel?.rooms?.find((r) => !pending.known.has(r.id) && r.type === pending.type);
   if (!room) return;
   closeRoomModal();
-  if (state.currentChannelId === channel.id) openRoom(room.id, room.type);
+  // 통화 중에 통화방을 만들면 지금 통화를 끊지 않게 열지 않는다.
+  if (state.currentChannelId === channel.id && (room.type !== "voice" || !state.currentRoom)) openRoom(room.id, room.type);
 }
-const ROOM_DEFAULT_NAMES = { voice: "통화방", chat: "채팅방", memo: "메모장", draw: "그림판", table: "화이트보드", log: "전역 로그", ai: "AI방" };
 function updateRoomModalPlaceholder() {
   const type = document.querySelector('input[name="roomType"]:checked')?.value || "memo";
-  if (dom.roomModalName) dom.roomModalName.placeholder = `비워 두면 “${ROOM_DEFAULT_NAMES[type] || "새 방"}”`;
+  if (dom.roomModalName) dom.roomModalName.placeholder = `비워 두면 “${ROOM_TYPE_META[type]?.label || "새 방"}”`;
 }
 // 지금 열어 둔 방(메모 · 채팅 · 통화 …)이 들어 있는 그룹 id. 없으면 "" (최상위).
 function currentRoomGroupId(channel) {
@@ -19655,7 +19659,7 @@ function renderCallCapsule() {
     <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">나가기</button>`;
   cap.querySelector(".call-capsule-info b").textContent = label;
   cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
-  if (share) cap.querySelector(".call-capsule-share").textContent = `${share.name} 화면 공유 · 보기`;
+  if (share && !watching) cap.querySelector(".call-capsule-share").textContent = `${share.name} 화면 공유 · 보기`;
   const faces = cap.querySelector(".call-capsule-faces");
   const people = state.presence[room.id] || [];
   for (const occ of people.slice(0, 5)) {

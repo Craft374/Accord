@@ -37,7 +37,8 @@ const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== "0";
 const MAX_ROOM_LIMIT = 8;
 const CALL_RING_INTERVAL_MS = 20000; // 같은 사람을 다시 부르기까지 최소 간격
 const callRingAt = new Map(); // "부른 사람>받는 사람" → 마지막으로 부른 시각
-const MEMO_SEARCH_PER_SEC = 8; // memo:search 는 키 입력 · 미리보기마다 온다(요청마다 채널 메모 파일을 읽는다)
+const MEMO_SEARCH_PER_SEC = 4; // memo:search 는 키 입력 · 미리보기마다 온다(요청마다 채널 메모 파일을 읽는다)
+const memoSearchWindow = new Map(); // userId → { start, count }
 const MEMO_MAX_OPEN = 2; // 분할보기로 한 연결이 동시에 볼 수 있는 메모 수
 const PUBLIC_DIR = path.join(__dirname, "public");
 
@@ -3397,17 +3398,21 @@ function handleMemoMessage(client, message) {
     }
     case "memo:search": {
       // 한 채널의 메모 본문을 찾는다(빠른 이동 · 이 메모를 가리키는 메모 · 미리보기). 열려 있는 메모는 저장 전 편집까지 본다.
+      // 횟수는 연결이 아니라 유저 기준(연결을 여러 개 열어 늘리지 못하게).
       const now = Date.now();
-      if (now - (client.memoSearchStart || 0) > 1000) { client.memoSearchStart = now; client.memoSearchCount = 0; }
-      if (++client.memoSearchCount > MEMO_SEARCH_PER_SEC) return true;
+      const win = memoSearchWindow.get(client.userId);
+      if (!win || now - win.start > 1000) memoSearchWindow.set(client.userId, { start: now, count: 1 });
+      else if (++win.count > MEMO_SEARCH_PER_SEC) return true;
+      if (memoSearchWindow.size > 5000) for (const [id, w] of memoSearchWindow) if (now - w.start > 1000) memoSearchWindow.delete(id);
       const channelId = String(message.channelId || "");
       const channel = store.getChannel(channelId);
       if (!channel || !store.isChannelMember(channelId, client.userId, client.isAdmin)) return true;
       const q = String(message.q || "").slice(0, 100).toLowerCase();
       const peek = String(message.roomId || "");
       const results = [];
-      for (const room of channel.rooms) {
-        if (room.type !== "memo" || (peek && room.id !== peek)) continue;
+      // 미리보기(peek)는 그 방 하나만 읽는다.
+      for (const room of peek ? channel.rooms.filter((r) => r.id === peek) : channel.rooms) {
+        if (room.type !== "memo") continue;
         if (!store.canAccessRoom(channelId, room.id, client.userId, client.isAdmin)) continue;
         const text = memoDocs.get(room.id)?.text ?? (store.getMemo(room.id).text || "");
         if (peek) { results.push({ roomId: room.id, snippet: text.slice(0, 600) }); break; }
