@@ -255,6 +255,8 @@ const dom = {
   roomModalParent: document.querySelector("#roomModalParent"),
   roomModalConfirm: document.querySelector("#roomModalConfirm"),
   roomTypeGrid: document.querySelector("#roomTypeGrid"),
+  deafenButton: document.querySelector("#deafenButton"),
+  callCapsule: document.querySelector("#callCapsule"),
   roomFilter: document.querySelector("#roomFilter"),
   roomFilterWrap: document.querySelector("#roomFilterWrap"),
   roomFilterCount: document.querySelector("#roomFilterCount"),
@@ -753,6 +755,19 @@ function bindEvents() {
     sendAndroidControl({ type: "call", active: false }); // 직접 나갈 때만 — 재연결 중 나감은 통화 유지 서비스를 끄지 않는다
   });
   dom.muteButton.addEventListener("click", toggleMute);
+  dom.deafenButton?.addEventListener("click", toggleDeafen);
+  dom.callCapsule?.addEventListener("click", (event) => {
+    const act = event.target?.closest?.("[data-cap]")?.dataset.cap;
+    if (act === "call") showCallView();
+    else if (act === "mute") toggleMute();
+    else if (act === "deafen") toggleDeafen();
+    else if (act === "leave") dom.leaveButton.click();
+    else if (act === "watch") {
+      const share = getActiveScreenShares().find((s) => s.id !== "local");
+      showCallView();
+      if (share) { state.selectedScreenPeerId = share.id; renderScreenStage(); renderParticipants(); }
+    }
+  });
   dom.callIconMic?.addEventListener("click", toggleMute);
   dom.callIconScreen?.addEventListener("click", toggleScreenShare);
   dom.callIconSound?.addEventListener("click", () => {
@@ -6009,6 +6024,7 @@ function resetRoomState() {
   stopStatsTimer();
   stopHealthTimer();
   state.currentRoom = null;
+  state.deafened = false;
   state.muted = localStorage.getItem("accordMicMutePref") === "1";
   dom.remoteState.textContent = "대기";
   dom.remoteMeter.style.setProperty("--level", "0%");
@@ -7686,7 +7702,7 @@ function applyRemoteVolumes() {
 function applyPlaybackVolume(playback) {
   if (!playback) return;
   // 듣기 권한이 없으면(스피커 차단) 원격 오디오를 음소거한다.
-  const blocked = Boolean(state.listenBlocked);
+  const blocked = Boolean(state.listenBlocked || state.deafened);
   playback.audio.muted = blocked;
 
   const raw = getPlaybackVolumePercent(playback);
@@ -18555,6 +18571,8 @@ function startCallRuntimeTimer() {
   state.callRuntimeTimer = window.setInterval(() => {
     if (!state.currentRoom) { stopCallRuntimeTimer(); return; }
     dom.currentRoomMeta.textContent = currentRoomMetaText();
+    const time = dom.callCapsule?.querySelector(".call-capsule-time");
+    if (time) time.textContent = callCapsuleTime();
   }, 1000);
 }
 
@@ -18622,6 +18640,7 @@ function renderParticipants() {
     });
   }
   updateParticipantMeters();
+  renderCallCapsule();
 }
 
 function appendParticipant({ id, name, status, self = false, peer = null, userId = "" }) {
@@ -19236,6 +19255,65 @@ function updateControls() {
     const micSlash = dom.callIconMic.querySelector(".mic-slash");
     if (micSlash) micSlash.hidden = !state.muted;
   }
+  if (dom.deafenButton) {
+    dom.deafenButton.disabled = !inRoom || denyVoice;
+    dom.deafenButton.classList.toggle("is-off", Boolean(state.deafened));
+    dom.deafenButton.setAttribute("aria-pressed", state.deafened ? "true" : "false");
+    dom.deafenButton.title = state.deafened ? "소리 꺼짐 · 클릭해서 다시 듣기" : "소리 끄기 · 다른 사람 목소리를 듣지 않습니다";
+  }
+  renderCallCapsule();
+}
+
+// ===== 통화 캡슐 =====
+// 통화 중에 다른 방을 보고 있으면 아래에 작은 통화 줄을 띄운다(보이기 여부는 CSS: body.in-call + *-open).
+function renderCallCapsule() {
+  const cap = dom.callCapsule;
+  if (!cap) return;
+  const room = state.currentRoom;
+  if (!room) { cap.innerHTML = ""; return; }
+  const channel = state.channels.find((c) => c.id === room.channelId);
+  const label = room.channelId !== state.currentChannelId && channel ? `${room.name} · ${channel.name}` : room.name;
+  const share = getActiveScreenShares().find((s) => s.id !== "local");
+  const watching = share && state.selectedScreenPeerId && state.selectedScreenPeerId !== "local";
+  cap.innerHTML = `
+    <button class="call-capsule-info" type="button" data-cap="call" title="통화 화면으로"><b></b><small class="call-capsule-time"></small></button>
+    <button class="call-capsule-faces" type="button" data-cap="call" title="통화 화면으로"></button>
+    ${share && !watching ? '<button class="call-capsule-share" type="button" data-cap="watch"></button>' : ""}
+    <span class="call-capsule-sep"></span>
+    <button class="call-capsule-btn${state.muted ? " off" : ""}" type="button" data-cap="mute" title="마이크 (Ctrl+Shift+M)">${state.muted ? "마이크 꺼짐" : "마이크"}</button>
+    <button class="call-capsule-btn${state.deafened ? " off" : ""}" type="button" data-cap="deafen" title="소리 끄기">${state.deafened ? "소리 꺼짐" : "소리"}</button>
+    <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">나가기</button>`;
+  cap.querySelector(".call-capsule-info b").textContent = label;
+  cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
+  if (share) cap.querySelector(".call-capsule-share").textContent = `${share.name} 화면 공유 · 보기`;
+  const faces = cap.querySelector(".call-capsule-faces");
+  const people = state.presence[room.id] || [];
+  for (const occ of people.slice(0, 5)) {
+    const face = document.createElement("span");
+    face.className = "call-capsule-face";
+    face.title = occ.name;
+    setAvatar(face, channel?.members?.find((m) => m.id === occ.userId) || { displayName: occ.name });
+    faces.append(face);
+  }
+  if (people.length > 5) faces.append(el("span", "call-capsule-more", `+${people.length - 5}`));
+}
+function callCapsuleTime() {
+  const r = state.currentRoom;
+  const started = r?.startedAt || state.roomsMeta?.[r?.id]?.startedAt || 0;
+  return started ? formatDuration(Date.now() - started) : `${r?.count || 1}명`;
+}
+// 캡슐에서 통화 화면으로 돌아가기: DM · 다른 채널 · 열어 둔 방을 닫고 통화방을 연다.
+function showCallView() {
+  const room = state.currentRoom;
+  if (!room) return;
+  closeDmMode();
+  if (room.channelId) selectChannel(room.channelId);
+  openRoom(room.id, "voice");
+}
+function toggleDeafen() {
+  state.deafened = !state.deafened;
+  applyRemoteVolumes();
+  updateControls();
 }
 
 function updateSystemAudioAvailability() {

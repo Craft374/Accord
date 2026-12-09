@@ -156,6 +156,7 @@
             <div class="screen-stage-resize" id="screenStageResize" role="separator" aria-orientation="horizontal" aria-label="화면 공유 크기 조절" title="끌어서 크기 조절 · 더블클릭하면 기본 크기" tabindex="0"></div>
           </section>
 
+          <!-- 통화 캡슐: 통화 중에 다른 방(메모 · 채팅 · DM …)을 보고 있을 때 아래에 떠 있다. 내용은 renderCallCapsule 이 채운다. -->
           <section class="participants">
             <div class="participant-list" id="participantList"></div>
           </section>
@@ -166,6 +167,10 @@
                 <button class="call-dock-btn" id="muteButton" type="button" aria-pressed="false" title="마이크 켜짐 · 클릭해서 끄기">
                   <svg class="call-dock-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line><line class="call-dock-slash" x1="4" y1="20" x2="20" y2="4"></line></svg>
                   <span>마이크</span>
+                </button>
+                <button class="call-dock-btn" id="deafenButton" type="button" aria-pressed="false" title="소리 끄기 · 다른 사람 목소리를 듣지 않습니다">
+                  <svg class="call-dock-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"></path><path d="M21 15a2 2 0 0 1-2 2h-1v-5h3zM3 15a2 2 0 0 0 2 2h1v-5H3z"></path><line class="call-dock-slash" x1="4" y1="20" x2="20" y2="4"></line></svg>
+                  <span>소리</span>
                 </button>
               </div>
               <div class="call-dock-pill">
@@ -649,6 +654,7 @@
           </section>
         </section>
 
+        <div class="call-capsule" id="callCapsule" role="toolbar" aria-label="통화"></div>
         <aside class="member-list" id="memberList" hidden></aside>
 
         <div class="layout-resize-handle rooms-resize-handle" id="roomsResizeHandle" role="separator" aria-orientation="vertical" aria-label="방 목록 폭 조절" title="드래그하여 방 목록 폭 조절"></div>

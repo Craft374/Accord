@@ -3733,8 +3733,8 @@ body.dm-open .dm-panel {
 
 /* 마이크는 기본(켜짐)이 채워진 상태, 꺼지면 빨강 + 슬래시 */
 #muteButton { background: var(--bg-elevated); color: var(--heading); }
-#muteButton.is-off { background: var(--danger); color: #fff; }
-#muteButton.is-off .call-dock-slash { display: inline; }
+#muteButton.is-off, #deafenButton.is-off { background: var(--danger); color: #fff; }
+#muteButton.is-off .call-dock-slash, #deafenButton.is-off .call-dock-slash { display: inline; }
 /* 화면 공유 중이면 블러플 */
 #screenShareButton.is-active { background: var(--blurple); color: #fff; }
 /* 팝오버가 열려 있는 트리거 버튼/캐럿은 눌린 상태로 */
@@ -7995,3 +7995,41 @@ body.ai-open .dm-panel { display: none !important; }
 .room-filter span { font-size: 10.5px; color: var(--muted); }
 .room-list.filtering .room-item[hidden],
 .room-list.filtering .room-group[hidden] { display: none; }
+
+/* ─── 통화 캡슐 (통화 중 다른 방을 볼 때) ───── */
+.call-capsule {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 30;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--bg-elevated, #2b2d31);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  animation: call-capsule-in 0.25s ease;
+}
+body.in-call:is(.chat-open, .memo-open, .draw-open, .table-open, .log-open, .dm-open, .ai-open) .call-capsule:not(:empty) { display: flex; }
+@keyframes call-capsule-in { from { opacity: 0; translate: 0 10px; } }
+.call-capsule button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.call-capsule-info { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.25; padding: 3px 8px; border-radius: 12px; }
+.call-capsule-info b { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--heading, var(--text)); }
+.call-capsule-info b::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #23a55a; }
+.call-capsule-info small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.call-capsule-faces { display: flex; align-items: center; padding: 4px 8px 4px 10px; border-radius: 12px; }
+.call-capsule-info:hover, .call-capsule-faces:hover { background: rgba(255, 255, 255, 0.06); }
+.call-capsule-face { width: 26px; height: 26px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--bg-elevated, #2b2d31); background: #4e5058 center / cover; font-size: 11px; }
+.call-capsule-face:first-child { margin-left: 0; }
+.call-capsule-more { margin-left: 4px; font-size: 11px; color: var(--muted); }
+.call-capsule-share { height: 34px; padding: 0 12px; border-radius: 12px; background: rgba(88, 101, 242, 0.18) !important; color: #c9cdfb !important; font-size: 12px !important; font-weight: 700; }
+.call-capsule-sep { width: 1px; height: 22px; background: var(--line-strong); }
+.call-capsule-btn { height: 34px; padding: 0 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06) !important; font-size: 12px !important; font-weight: 600; }
+.call-capsule-btn:hover { background: rgba(255, 255, 255, 0.11) !important; }
+.call-capsule-btn.off { background: rgba(218, 55, 60, 0.18) !important; color: #f0a3a5; }
+.call-capsule-btn.end { background: #c4383c !important; color: #fff; }
+.call-capsule-btn.end:hover { background: #d4474b !important; }
