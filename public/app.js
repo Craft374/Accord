@@ -255,6 +255,7 @@ const dom = {
   roomModalParent: document.querySelector("#roomModalParent"),
   roomModalConfirm: document.querySelector("#roomModalConfirm"),
   roomTypeGrid: document.querySelector("#roomTypeGrid"),
+  mainHome: document.querySelector("#mainHome"),
   deafenButton: document.querySelector("#deafenButton"),
   callCapsule: document.querySelector("#callCapsule"),
   roomFilter: document.querySelector("#roomFilter"),
@@ -8009,6 +8010,7 @@ function renderChannelHeader() {
 
 function renderRooms() {
   if (!dom.roomList) return;
+  renderHome();
   // 드래그 중에 접속자·안읽음 갱신으로 목록을 새로 그리면 잡고 있던 요소가 바뀌어
   // 드롭이 사라지거나 같은 방이 두 번 직렬화된다. 드래그가 끝난 뒤 한 번 그린다.
   if (state.roomDragHeld) { state.roomRenderPending = true; return; }
@@ -8029,6 +8031,75 @@ function renderRooms() {
   applyRoomFilter();
 }
 
+// ===== 채널 홈 =====
+// 방을 하나도 안 열었을 때 가운데에 보이는 화면. 서버에 따로 묻지 않고 이미 가진 것(최근 연 메모 · 접속 현황 · 안 읽음)만 쓴다.
+function readRecentMemos() {
+  try { return JSON.parse(localStorage.getItem("accordRecentMemos") || "[]").filter((r) => r && r.id); } catch { return []; }
+}
+function rememberRecentMemo(roomId) {
+  const list = readRecentMemos().filter((r) => r.id !== roomId);
+  list.unshift({ id: roomId, at: Date.now() });
+  localStorage.setItem("accordRecentMemos", JSON.stringify(list.slice(0, 30)));
+}
+function agoText(at) {
+  const min = Math.floor((Date.now() - at) / 60000);
+  if (min < 1) return "방금";
+  if (min < 60) return `${min}분 전`;
+  if (min < 1440) return `${Math.floor(min / 60)}시간 전`;
+  return `${Math.floor(min / 1440)}일 전`;
+}
+function renderHome() {
+  const home = dom.mainHome;
+  if (!home) return;
+  const channel = currentChannel();
+  home.classList.toggle("has-home", Boolean(channel));
+  if (!channel) {
+    home.innerHTML = '<div class="main-empty-mark">A</div><p>왼쪽에서 채널을 고르거나 만드세요.</p>';
+    return;
+  }
+  const rooms = new Map(channel.rooms.filter((r) => canSeeRoom(channel, r)).map((r) => [r.id, r]));
+  const me = state.auth.user?.id || "";
+  const card = (title, body, extra = "") => `<div class="home-card${extra}"><div class="home-card-k">${title}</div>${body}</div>`;
+  const row = (room, text, meta, attrs = `data-home-open="${room.id}"`) => `<button type="button" class="home-row" ${attrs}><span class="home-row-ico">${escapeHtml((ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice).icon)}</span><span class="home-row-tx">${text}</span><span class="home-row-m">${meta}</span></button>`;
+
+  const recent = readRecentMemos().filter((r) => rooms.has(r.id)).slice(0, 6);
+  const recentBody = recent.length
+    ? recent.map((r) => row(rooms.get(r.id), `<b>${escapeHtml(rooms.get(r.id).name)}</b>`, agoText(r.at))).join("")
+    : '<p class="home-empty">아직 연 메모가 없습니다. 메모를 열면 여기 쌓입니다.</p>';
+
+  let callBody = "";
+  if (state.currentRoom) {
+    callBody = row(state.currentRoom, `<b>${escapeHtml(state.currentRoom.name)}</b> 에 들어가 있습니다`, "통화 화면", 'data-home-call="1"');
+  } else {
+    const live = [...rooms.values()].filter((r) => r.type === "voice" && (state.presence[r.id] || []).length);
+    callBody = live.map((r) => row(r, `<b>${escapeHtml(r.name)}</b> ${escapeHtml(state.presence[r.id].map((p) => p.name).join(", "))}`, "참가")).join("")
+      || '<p class="home-empty">지금 통화 중인 방이 없습니다.</p>';
+  }
+
+  const unread = [...rooms.values()].filter((r) => state.chatUnread[r.id]);
+  const unreadBody = unread.map((r) => row(r, `<b>${escapeHtml(r.name)}</b>`, `${state.chatMentions[r.id] ? "@ · " : ""}${state.chatUnread[r.id]}개`)).join("")
+    || '<p class="home-empty">다 읽었습니다.</p>';
+
+  const viewing = [];
+  for (const r of rooms.values()) {
+    if (r.type === "voice") continue;
+    for (const p of state.presence[r.id] || []) if (p.userId !== me) viewing.push(row(r, `<b>${escapeHtml(p.name)}</b> · ${escapeHtml(r.name)} 보는 중`, "같이 보기"));
+  }
+
+  const online = new Set(state.online || []);
+  const onlineCount = (channel.members || []).filter((m) => online.has(m.id)).length;
+  home.innerHTML = `<div class="home">
+    <div class="home-top"><h2>${escapeHtml(channel.name)}</h2><span>온라인 ${onlineCount}명 · 방 ${rooms.size}개</span></div>
+    <div class="home-grid">
+      ${card("이어서 쓰기", recentBody, " home-recent")}
+      <div class="home-side">
+        ${card("통화", callBody, state.currentRoom || callBody.includes("home-row") ? " live" : "")}
+        ${card(`안 읽은 메시지${unread.length ? ` <em>${unread.reduce((n, r) => n + state.chatUnread[r.id], 0)}개</em>` : ""}`, unreadBody)}
+        ${viewing.length ? card("다른 사람이 보는 곳", viewing.slice(0, 6).join("")) : ""}
+      </div>
+    </div>
+  </div>`;
+}
 // 방 이름 거르기: 그려 둔 목록에서 안 맞는 방을 숨기고, 맞는 방이 든 그룹은 펼쳐 보인다(접힘 상태는 안 바꾼다).
 function applyRoomFilter() {
   const q = (dom.roomFilter?.value || "").trim().toLowerCase();
@@ -9622,6 +9693,13 @@ function roomMoveMenuItems(kind, id, pos) {
 }
 
 function bindRoomDragEvents() {
+  dom.mainHome?.addEventListener("click", (event) => {
+    const target = event.target?.closest?.("[data-home-open], [data-home-call]");
+    if (!target) return;
+    if (target.dataset.homeCall) { showCallView(); return; }
+    const room = currentChannel()?.rooms.find((r) => r.id === target.dataset.homeOpen);
+    if (room) openRoom(room.id, room.type);
+  });
   dom.roomFilter?.addEventListener("input", applyRoomFilter);
   dom.roomFilter?.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { dom.roomFilter.value = ""; applyRoomFilter(); dom.roomFilter.blur(); }
@@ -13358,6 +13436,7 @@ function closeMemoSplit() {
 function openMemoRoom(roomId, { background = false } = {}) {
   const found = findRoomInChannels(roomId);
   if (!found) return;
+  rememberRecentMemo(roomId);
   if (!state.memoTabs.includes(roomId)) state.memoTabs.push(roomId);
   // 휠클릭으로 배경 탭만 열 때: 지금 보고 있는 메모가 있으면 전환하지 않고 탭 목록에만 추가.
   if (background && state.memo && state.memo.roomId !== roomId) {
