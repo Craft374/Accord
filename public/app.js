@@ -2205,6 +2205,10 @@ async function handleSocketMessage(message) {
     return;
   }
 
+  if (message.type === "call:ring") {
+    showCallRing(message);
+    return;
+  }
   if (message.type === "memo:search-result") {
     handleMemoSearchResult(message);
     return;
@@ -8251,6 +8255,32 @@ function renderMemoSide() {
   dom.memberList.prepend(side);
 }
 
+// ===== 통화로 부르기 =====
+function showCallRing(message) {
+  if (state.currentRoom?.id === message.roomId) return;
+  document.querySelector(".call-ring")?.remove();
+  const box = el("div", "call-ring");
+  box.setAttribute("role", "alertdialog");
+  const text = el("div", "call-ring-text");
+  text.append(el("b", "", `${message.from?.name || "누군가"}님이 부릅니다`), el("small", "", `${message.channelName} · ${message.roomName} (${message.count}명 통화 중)`));
+  const join = el("button", "primary", "참가");
+  const later = el("button", "ghost", "나중에");
+  join.type = later.type = "button";
+  box.append(text, join, later);
+  const close = () => { clearTimeout(timer); box.remove(); };
+  const timer = setTimeout(close, 30000);
+  later.addEventListener("click", close);
+  join.addEventListener("click", () => {
+    close();
+    if (!state.channels.some((c) => c.id === message.channelId)) return;
+    closeDmMode();
+    selectChannel(message.channelId);
+    openRoom(message.roomId, "voice");
+  });
+  document.body.append(box);
+  playUiSound("dm");
+}
+
 // ===== 채널 홈 =====
 // 방을 하나도 안 열었을 때 가운데에 보이는 화면. 서버에 따로 묻지 않고 이미 가진 것(최근 연 메모 · 접속 현황 · 안 읽음)만 쓴다.
 function readRecentMemos() {
@@ -8697,6 +8727,18 @@ function renderMemberList() {
 
     const actions = document.createElement("div");
     actions.className = "member-actions";
+    // 통화 중이면 같은 채널에서 접속해 있는(통화엔 없는) 사람을 통화로 부를 수 있다.
+    const call = state.currentRoom;
+    if (call && call.channelId === channel.id && isOnline && member.id !== myId
+      && !(state.presence[call.id] || []).some((p) => p.userId === member.id)) {
+      const rang = Date.now() - (state.rang?.[member.id] || 0) < 20000;
+      const ring = el("button", "member-action-btn ring", rang ? "부름 보냄" : "부르기");
+      ring.type = "button";
+      ring.disabled = rang;
+      ring.dataset.ringUser = member.id;
+      ring.title = `${call.name} 통화로 부르기`;
+      actions.append(ring);
+    }
     // 창설자(또는 관리자)만 공동대표 지정/해제
     if (creator && !member.isCreator) {
       const mgr = document.createElement("button");
@@ -10148,6 +10190,14 @@ function bindChannelEvents() {
   dom.memberList?.addEventListener("click", (event) => {
     const channel = currentChannel();
     if (!channel) return;
+    const ring = event.target?.closest?.("[data-ring-user]");
+    if (ring) {
+      sendSocket({ type: "call:ring", userId: ring.dataset.ringUser });
+      state.rang = { ...state.rang, [ring.dataset.ringUser]: Date.now() };
+      renderMemberList();
+      setTimeout(renderMemberList, 20500);
+      return;
+    }
     const mgr = event.target?.closest?.("[data-manager-user-id]");
     if (mgr) {
       sendSocket({ type: "channel:set-manager", channelId: channel.id, userId: mgr.dataset.managerUserId, value: mgr.dataset.managerValue === "1" });

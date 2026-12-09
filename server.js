@@ -35,6 +35,8 @@ const TRUST_PROXY = process.env.TRUST_PROXY === "1";
 // 0 이면 새 가입을 막는다(서버 주인이 서버 앱/CLI 로 미리 만든 계정만 로그인).
 const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== "0";
 const MAX_ROOM_LIMIT = 8;
+const CALL_RING_INTERVAL_MS = 20000; // 같은 사람을 다시 부르기까지 최소 간격
+const callRingAt = new Map(); // "부른 사람>받는 사람" → 마지막으로 부른 시각
 const MEMO_SEARCH_PER_SEC = 8; // memo:search 는 키 입력 · 미리보기마다 온다(요청마다 채널 메모 파일을 읽는다)
 const MEMO_MAX_OPEN = 2; // 분할보기로 한 연결이 동시에 볼 수 있는 메모 수
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -739,6 +741,30 @@ function handleMessage(client, message) {
 
   if (message.type === "leave-room") {
     leaveRoom(client, true);
+    return;
+  }
+
+  if (message.type === "call:ring") {
+    // 통화 중인 사람이 같은 채널 멤버를 통화로 부른다. 받는 사람 화면에 "참가 / 나중에" 알림이 뜬다(비영속).
+    const room = rooms.get(client.roomId);
+    const target = String(message.userId || "");
+    if (!room || !client.userId || !target || target === client.userId) return;
+    if (!store.isChannelMember(room.channelId, target, false) || !store.canAccessRoom(room.channelId, room.id, target, false)) return;
+    const key = `${client.userId}>${target}`;
+    const now = Date.now();
+    if (now - (callRingAt.get(key) || 0) < CALL_RING_INTERVAL_MS) return;
+    if (callRingAt.size > 2000) for (const [k, at] of callRingAt) if (now - at > CALL_RING_INTERVAL_MS) callRingAt.delete(k);
+    callRingAt.set(key, now);
+    const channel = store.getChannel(room.channelId);
+    deliverToUser(target, {
+      type: "call:ring",
+      from: { id: client.userId, name: client.name || "" },
+      roomId: room.id,
+      roomName: room.name,
+      channelId: room.channelId,
+      channelName: channel?.name || "",
+      count: room.clients.size,
+    });
     return;
   }
 
