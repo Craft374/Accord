@@ -18639,6 +18639,8 @@ function renderParticipants() {
       userId: peer.userId || "",
     });
   }
+  // 인원수에 맞춰 칸이 화면을 꽉 채우게 열 수를 정한다(1명 1열, 2~4명 2열, 5~9명 3열 …).
+  dom.participantList.style.setProperty("--cols", String(Math.ceil(Math.sqrt(state.peers.size + 1))));
   updateParticipantMeters();
   renderCallCapsule();
 }
@@ -18652,6 +18654,8 @@ function appendParticipant({ id, name, status, self = false, peer = null, userId
   const avatar = document.createElement("span");
   avatar.className = "participant-avatar";
   avatar.textContent = (name || "?").trim().slice(0, 1) || "?";
+  const member = userId && state.channels.find((c) => c.id === state.currentRoom?.channelId)?.members?.find((m) => m.id === userId);
+  if (member?.avatar) setAvatar(avatar, member);
 
   const title = document.createElement("strong");
   title.textContent = name;
@@ -18789,6 +18793,8 @@ function updateParticipantMeters() {
     const item = dom.participantList?.querySelector(selector);
     const bar = item?.querySelector(".meter span");
     bar?.style?.setProperty("--level", `${Math.min(100, Math.round((level || 0) * 420))}%`);
+    // 말하는 중 표시: 마이크 막대가 조금이라도 움직이면 칸 테두리에 초록 링.
+    if (selector.includes("mic")) item?.closest(".participant-card")?.classList.toggle("talking", (level || 0) * 420 > 8);
   };
 
   setLevel('[data-participant-id="local"] [data-meter-key="self-mic"]', state.liveEchoGuard.sendMicLevel || 0);

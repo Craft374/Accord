@@ -8033,3 +8033,30 @@ body.in-call:is(.chat-open, .memo-open, .draw-open, .table-open, .log-open, .dm-
 .call-capsule-btn.off { background: rgba(218, 55, 60, 0.18) !important; color: #f0a3a5; }
 .call-capsule-btn.end { background: #c4383c !important; color: #fff; }
 .call-capsule-btn.end:hover { background: #d4474b !important; }
+
+/* ─── 통화 화면: 칸이 화면을 꽉 채우고, 말하면 초록 링 ───── */
+.main-panel .participants { display: flex; flex-direction: column; }
+.main-panel .participant-list {
+  flex: 1;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  align-items: stretch;
+  gap: 12px;
+}
+.main-panel .participant-card { justify-content: center; border-radius: 18px; transition: box-shadow 0.15s, border-color 0.15s; }
+.main-panel .participant-card .participant-head { flex-direction: column; text-align: center; gap: 8px; }
+.main-panel .participant-card .participant-name { align-items: center; flex: none; max-width: 100%; }
+.main-panel .participant-card .participant-avatar { width: 76px; height: 76px; font-size: 28px; background-size: cover; background-position: center; transition: box-shadow 0.15s; }
+.main-panel .participant-card.talking .participant-avatar { box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 6px #23a55a; }
+.main-panel .participant-card.talking { border-color: rgba(35, 165, 90, 0.45); }
+.main-panel .participant-meters { width: min(100%, 260px); align-self: center; }
+/* 화면 공유를 보는 중엔 큰 화면 + 아래 작은 칸 줄 */
+.main-panel:has(.screen-stage:not([hidden])) .participants { flex: none; max-height: 132px; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-list { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); grid-auto-rows: 1fr; overflow-x: auto; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-head { flex-direction: row; text-align: left; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-name { align-items: flex-start; flex: 1; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-avatar { width: 40px; height: 40px; font-size: 15px; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-meters { display: none; }
+@media (max-width: 580px) {
+  .main-panel .participant-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: minmax(150px, auto); }
+}
