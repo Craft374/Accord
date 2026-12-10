@@ -8188,7 +8188,8 @@ function bindQuickSwitchEvents() {
   dom.roomList?.addEventListener("click", (event) => { if (event.target?.closest?.("[data-go-home]")) goHome(); });
   // 메모 편집기에서 [[이름]] 을 누르면(memo-editor 가 accord-wikilink 를 보낸다) 같은 이름의 메모를 연다. 없으면 만든다.
   document.addEventListener("accord-wikilink", (event) => {
-    const name = String(event.detail?.name || "").trim();
+    // 방 이름은 32자까지라, 찾을 때도 같은 길이로 잘라야 긴 링크가 누를 때마다 새 메모를 만들지 않는다.
+    const name = String(event.detail?.name || "").trim().slice(0, 32);
     const channel = currentChannel();
     if (!name || !channel) return;
     const lower = name.toLowerCase();
@@ -13800,6 +13801,7 @@ function setActiveMemoPane(pane) {
   activeMemoPane = pane;
   state.memo = pane.session;
   renderMemoPaneChrome();
+  renderTopCrumb();
   scheduleMemoSide();
   const m = state.memo;
   if (!m) {
