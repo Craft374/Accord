@@ -1,0 +1,20 @@
+// 로그인 화면이 처음 그려지기 전에 돈다(app.js 는 커서 늦게 뜬다).
+// 1) 라이트/다크를 첫 화면부터 맞춰 밝았다 어두워지는 번쩍임을 없앤다(런처가 넘긴 #launcher= 우선).
+// 2) 저장된 로그인이 있으면 카드를 숨긴 채 자동 로그인을 기다린다 — 카드가 떴다 바로 사라지는 깜빡임 방지.
+//    로그인이 필요하면 app.js 의 showAuthOverlay 가 auth-pending 을 떼고, 5초가 지나도 떼어 카드를 보인다.
+(function () {
+  var o = document.getElementById("authOverlay");
+  if (!o) return;
+  var m = /^#launcher=(dark|light)$/.exec(location.hash);
+  var t = m && m[1];
+  try { t = t || localStorage.getItem("accordAuthTheme"); } catch (e) {}
+  var dark = t ? t === "dark" : !(window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
+  if (dark) o.classList.add("auth-dark");
+  var token = false;
+  try { token = Boolean(localStorage.getItem("accordAuthToken")); } catch (e) {}
+  if (window.voiceDesktop && window.voiceDesktop.getServerToken) token = true;
+  if (token) {
+    o.classList.add("auth-pending");
+    setTimeout(function () { o.classList.remove("auth-pending"); }, 5000);
+  }
+})();

@@ -1547,7 +1547,7 @@ function setAuthTab(tab) {
 function showAuthOverlay() {
   if (!dom.authOverlay) return;
   clearTimeout(dom.authOverlay._leaveTimer);
-  dom.authOverlay.classList.remove("leaving");
+  dom.authOverlay.classList.remove("leaving", "auth-pending");
   dom.authOverlay.hidden = false;
 }
 
@@ -10483,6 +10483,7 @@ function openRoom(roomId, roomType) {
     closeAiView();
     openChatRoom(roomId);
     document.body.classList.toggle("chat-side", side && Boolean(state.activeChat));
+    autoResizeChatInput(); // 옆 채팅으로 보이게 된 뒤 입력창 높이를 다시 잰다
   } else if (roomType === "memo") {
     if (!document.body.classList.contains("chat-side")) closeChatView();
     closeDrawView();
@@ -12887,6 +12888,8 @@ function autoResizeChatInput() {
   const el = dom.chatInput;
   if (!el) return;
   el.style.height = "auto";
+  // 채팅 칸이 아직 숨겨져 있으면(메모 옆 채팅을 여는 순간 등) scrollHeight 가 0 이라 높이가 0 으로 박혀 글씨가 잘린다.
+  if (!el.scrollHeight) { el.style.height = ""; return; }
   el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
 }
 

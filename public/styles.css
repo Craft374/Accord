@@ -8204,7 +8204,7 @@ body.in-call.memo-open .memo-panel .cm-content { padding-bottom: 90px !important
 
 /* ─── 홈(시안 모양) ───── */
 .main-empty.has-home { padding: 22px 26px; }
-.home { max-width: none; height: 100%; gap: 14px; }
+.home { max-width: none; min-height: 100%; gap: 14px; }
 .home-top { align-items: center; gap: 10px; }
 .home-top h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
 .home-grid { flex: 1; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; align-items: stretch; min-height: 440px; }
@@ -8269,3 +8269,24 @@ body.in-call.home-open .call-capsule:not(:empty) { display: flex; }
 .auth-overlay .auth-wrap { animation: auth-wrap-in .5s .05s backwards cubic-bezier(.2, .8, .2, 1); }
 @keyframes auth-wrap-in { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 @media (prefers-reduced-motion: reduce) { .auth-overlay .auth-wrap { animation: none; } }
+
+/* 통화 도크는 늘 칸 맨 아래. 화면 공유 무대 높이를 손잡이로 줄여도 남는 자리는 도크 위로 간다 */
+.main-panel .call-dock { margin-top: auto; }
+/* 저장된 로그인으로 자동 로그인을 기다리는 동안 카드는 숨긴다(auth-boot.js). 떼면 위 애니메이션으로 올라온다. */
+.auth-overlay.auth-pending :is(.auth-wrap, .auth-theme) { visibility: hidden; animation: none; }
+
+/* 홈: 카드(#222327)가 바탕과 같은 색이라 안 보였다 → 홈 바탕을 한 단계 어둡게. 칸이 좁으면 한 줄로 쌓는다. */
+.main-empty.has-home { background: var(--bg-surface, #1c1d21); container-type: inline-size; }
+.home-callrow { flex-wrap: wrap; row-gap: 10px; }
+.home-callrow > div { min-width: 0; }
+.home-callrow .home-empty { flex: 1 1 160px; }
+@container (max-width: 820px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .home-desk { min-height: 340px; }
+  .home-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+}
+@container (max-width: 520px) {
+  .main-empty.has-home .home { gap: 10px; }
+  .home-pv { padding: 14px 16px 0; }
+  .home-side { grid-template-columns: minmax(0, 1fr); }
+}

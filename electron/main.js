@@ -480,6 +480,8 @@ function setupNavigation() {
     if (target.startsWith("https:")) serverCertFingerprint = readCertPins()[serverHost] || "";
     try {
       // 런처의 라이트/다크를 로그인 화면이 이어받도록 해시로 넘긴다(페이지가 읽고 바로 지운다).
+      // 페이지가 바뀌는 사이 비는 순간도 같은 바탕색이어야 번쩍이지 않는다.
+      mainWindow.setBackgroundColor(look === "light" ? "#f7f7fa" : "#16171a");
       await mainWindow.loadURL(look === "dark" || look === "light" ? `${target}#launcher=${look}` : target);
       return { ok: true };
     } catch (error) {
