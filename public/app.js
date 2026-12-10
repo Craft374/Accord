@@ -70,6 +70,12 @@ function uiIcon(name) {
     spkoff: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><line x1="17" y1="9" x2="22" y2="14"/><line x1="22" y1="9" x2="17" y2="14"/>',
     scr: '<rect x="3" y="4" width="18" height="13" rx="2"/><line x1="9" y1="21" x2="15" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
     snd: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    full: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    unfull: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
+    pip: '<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
+    fill: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+    fit: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     end: '<path d="M3.5 9.5a16 16 0 0 1 17 0v3.2c0 .9-.7 1.6-1.6 1.6h-2.3c-.8 0-1.5-.6-1.6-1.4l-.2-1.4a12 12 0 0 0-5.6 0l-.2 1.4c-.1.8-.8 1.4-1.6 1.4H5.1c-.9 0-1.6-.7-1.6-1.6z"/>',
   };
   return `<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.voice}</svg>`;
@@ -902,6 +908,10 @@ function bindEvents() {
     if (value) value.textContent = `${getSoundPref(category).volume}%`;
   });
   // 참가자 카드 우클릭 → 대표자용 강제 조정 메뉴(마이크·화면·소리 끄기, 내보내기).
+  document.addEventListener("pointerdown", (event) => {
+    if (event.target?.closest?.(".participant-card.open")) return;
+    dom.participantList.querySelectorAll(".participant-card.open").forEach((c) => c.classList.remove("open"));
+  });
   dom.participantList.addEventListener("contextmenu", (event) => {
     const card = event.target?.closest?.("[data-peer-id]");
     if (!card) return;
@@ -922,7 +932,9 @@ function bindEvents() {
   dom.participantList.addEventListener("click", (event) => {
     const caret = event.target?.closest?.("[data-participant-caret]");
     if (caret) {
-      caret.closest(".participant-card")?.classList.toggle("open");
+      const card = caret.closest(".participant-card");
+      dom.participantList.querySelectorAll(".participant-card.open").forEach((c) => c !== card && c.classList.remove("open"));
+      card?.classList.toggle("open");
       return;
     }
     const profile = event.target?.closest?.("[data-profile-user]");
@@ -18977,15 +18989,20 @@ function renderParticipants() {
   appendParticipant({
     id: "local",
     name: getUserName(),
-    status: getLocalStateText(),
+    status: state.screenSharing ? "화면 공유 중" : !state.rawMicTrack ? "마이크 없음" : state.muted ? "마이크 꺼짐" : "연결됨",
+    muted: state.muted || !state.rawMicTrack,
     self: true,
     userId: state.auth.user?.id || "",
   });
   for (const peer of state.peers.values()) {
+    const muted = Boolean(peer.remoteStatus?.mic?.muted);
+    const sharing = peer.remote.screen?.track?.readyState === "live";
     appendParticipant({
       id: peer.id,
       name: peer.name,
-      status: peer.remoteStatus?.mic?.muted ? `${peer.state} · 마이크 꺼짐` : peer.state,
+      // 연결 문제(연결 중·재연결 중)가 먼저, 그다음 화면 공유·마이크 상태
+      status: peer.state !== "연결됨" ? peer.state : sharing ? "화면 공유 중" : muted ? "마이크 꺼짐" : "연결됨",
+      muted,
       peer,
       userId: peer.userId || "",
     });
@@ -18996,7 +19013,9 @@ function renderParticipants() {
   renderCallCapsule();
 }
 
-function appendParticipant({ id, name, status, self = false, peer = null, userId = "" }) {
+// 통화 칸 하나: 큰 얼굴(말하면 초록 링) · 이름 · 상태. 마이크 꺼짐은 왼쪽 위 아이콘,
+// 상대 볼륨은 오른쪽 위 스피커 버튼(마우스를 올리면 보임)의 작은 창, 화면 공유는 오른쪽 아래 "화면 보기".
+function appendParticipant({ id, name, status, muted = false, self = false, peer = null, userId = "" }) {
   const card = document.createElement("div");
   card.className = "participant-card";
   card.dataset.participantId = String(id);
@@ -19009,63 +19028,61 @@ function appendParticipant({ id, name, status, self = false, peer = null, userId
   if (member?.avatar) setAvatar(avatar, member);
 
   const title = document.createElement("strong");
-  title.textContent = name;
+  title.textContent = self ? `${name} (나)` : name;
   if (userId) {
     title.classList.add("profile-link");
     title.dataset.profileUser = userId;
     title.title = "프로필 보기";
   }
+  const sound = document.createElement("span");
+  sound.className = "participant-sound";
+  sound.title = "컴퓨터 소리 공유 중";
+  sound.innerHTML = uiIcon("snd");
+  const titleRow = document.createElement("span");
+  titleRow.className = "participant-title";
+  titleRow.append(title, sound);
   const label = document.createElement("span");
   label.className = "participant-status";
   label.textContent = status;
   const nameCol = document.createElement("div");
   nameCol.className = "participant-name";
-  nameCol.append(title, label);
+  nameCol.append(titleRow, label);
 
   const header = document.createElement("div");
   header.className = "participant-head";
   header.append(avatar, nameCol);
+  card.append(header);
 
-  if (peer && peer.remote.screen?.track?.readyState === "live") {
+  if (muted) {
+    const mic = document.createElement("span");
+    mic.className = "participant-muted";
+    mic.title = "마이크 꺼짐";
+    mic.innerHTML = uiIcon("micoff");
+    card.append(mic);
+  }
+  if (peer && peer.remote.screen?.track?.readyState === "live" && state.selectedScreenPeerId !== peer.id) {
     const screenButton = document.createElement("button");
-    screenButton.className = "participant-screen-button";
+    screenButton.className = "participant-watch";
     screenButton.type = "button";
     screenButton.dataset.screenPeerId = peer.id;
-    screenButton.textContent = state.selectedScreenPeerId === peer.id ? "보고 있음" : "화면 보기";
-    header.append(screenButton);
-  } else if (!peer && state.screenSharing) {
-    const badge = document.createElement("span");
-    badge.className = "participant-screen-button";
-    badge.textContent = "화면 공유 중";
-    header.append(badge);
+    screenButton.innerHTML = `${uiIcon("scr")}<span>화면 보기</span>`;
+    card.append(screenButton);
   }
-
-  const meters = document.createElement("div");
-  meters.className = "participant-meters";
-  meters.append(
-    makeParticipantMeter("마이크", self ? "self-mic" : "peer-mic"),
-    makeParticipantMeter("컴퓨터", self ? "self-system" : "peer-system"),
-  );
-
-  card.append(header, meters);
-
   if (peer) {
-    const caret = document.createElement("button");
-    caret.className = "participant-caret";
-    caret.type = "button";
-    caret.dataset.participantCaret = "1";
-    caret.title = "이 참가자 볼륨 조절";
-    caret.setAttribute("aria-label", "볼륨 조절");
-    caret.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
-    header.append(caret);
-
+    const volButton = document.createElement("button");
+    volButton.className = "participant-vol-btn";
+    volButton.type = "button";
+    volButton.dataset.participantCaret = "1";
+    volButton.title = "이 사람 볼륨";
+    volButton.setAttribute("aria-label", "이 사람 볼륨");
+    volButton.innerHTML = uiIcon("spk");
     const volumes = document.createElement("div");
     volumes.className = "participant-volumes";
     volumes.append(
-      makeParticipantVolumeControl(peer, "mic", "마이크"),
+      makeParticipantVolumeControl(peer, "mic", "목소리"),
       makeParticipantVolumeControl(peer, "system", "컴퓨터"),
     );
-    card.append(volumes);
+    card.append(volButton, volumes);
     // 강제 음소거·공유끄기·내보내기는 카드 우클릭 메뉴로 제공한다(bindEvents 의 contextmenu 핸들러).
   }
   dom.participantList.append(card);
@@ -19106,20 +19123,6 @@ function handleCallModeration(action, peerId) {
   }
 }
 
-function makeParticipantMeter(labelText, key) {
-  const row = document.createElement("div");
-  row.className = "participant-meter";
-  row.dataset.meterKey = key;
-  const label = document.createElement("span");
-  label.textContent = labelText;
-  const meter = document.createElement("div");
-  meter.className = "meter mini";
-  const bar = document.createElement("span");
-  meter.append(bar);
-  row.append(label, meter);
-  return row;
-}
-
 function makeParticipantVolumeControl(peer, role, labelText) {
   const row = document.createElement("label");
   row.className = "participant-volume";
@@ -19140,24 +19143,21 @@ function makeParticipantVolumeControl(peer, role, labelText) {
 }
 
 function updateParticipantMeters() {
-  const setLevel = (selector, level) => {
-    const item = dom.participantList?.querySelector(selector);
-    const bar = item?.querySelector(".meter span");
-    bar?.style?.setProperty("--level", `${Math.min(100, Math.round((level || 0) * 420))}%`);
-    // 말하는 중 표시: 마이크 막대가 조금이라도 움직이면 칸 테두리에 초록 링.
-    if (selector.includes("mic")) item?.closest(".participant-card")?.classList.toggle("talking", (level || 0) * 420 > 8);
+  // 말하는 중이면 얼굴에 초록 링(talking), 컴퓨터 소리가 나오면 이름 옆 음표(sound-on).
+  const setLevel = (cardSelector, kind, level) => {
+    dom.participantList?.querySelector(cardSelector)?.classList.toggle(kind === "mic" ? "talking" : "sound-on", (level || 0) * 420 > 8);
   };
 
-  setLevel('[data-participant-id="local"] [data-meter-key="self-mic"]', state.liveEchoGuard.sendMicLevel || 0);
-  setLevel('[data-participant-id="local"] [data-meter-key="self-system"]', state.liveEchoGuard.systemLevel || 0);
+  setLevel('[data-participant-id="local"]', "mic", state.liveEchoGuard.sendMicLevel || 0);
+  setLevel('[data-participant-id="local"]', "system", state.liveEchoGuard.systemLevel || 0);
 
   let remoteMicLevel = 0;
   for (const peer of state.peers.values()) {
     const mic = peer.remote.mic?.level || 0;
     const system = peer.remote.system?.level || 0;
     remoteMicLevel = Math.max(remoteMicLevel, mic);
-    setLevel(`[data-peer-id="${cssEscape(peer.id)}"] [data-meter-key="peer-mic"]`, mic);
-    setLevel(`[data-peer-id="${cssEscape(peer.id)}"] [data-meter-key="peer-system"]`, system);
+    setLevel(`[data-peer-id="${cssEscape(peer.id)}"]`, "mic", mic);
+    setLevel(`[data-peer-id="${cssEscape(peer.id)}"]`, "system", system);
   }
   dom.remoteMeter?.style?.setProperty("--level", `${Math.min(100, Math.round(remoteMicLevel * 420))}%`);
 }
@@ -19212,19 +19212,23 @@ function updateScreenPipButton() {
   const active = document.pictureInPictureElement === dom.screenViewer;
   dom.screenPipButton.hidden = !document.pictureInPictureEnabled || dom.screenStage.classList.contains("is-grid");
   dom.screenPipButton.classList.toggle("active", active);
-  dom.screenPipButton.textContent = active ? "원위치" : "PIP";
-  dom.screenPipButton.title = active ? "원래 위치로 되돌리기" : "작은 창으로 띄우기 (프로그램 밖으로도 이동 가능)";
+  setStageIconButton(dom.screenPipButton, "pip", active ? "원래 위치로 되돌리기" : "작은 창으로 띄우기 (PIP)");
 }
 
 function applyScreenFitMode() {
   if (!dom.screenStage) return;
   dom.screenStage.dataset.fit = state.screenFitMode;
   if (dom.screenFitButton) {
-    dom.screenFitButton.textContent = state.screenFitMode === "cover" ? "맞춤" : "채우기";
-    dom.screenFitButton.title = state.screenFitMode === "cover"
-      ? "잘림 없이 맞춤으로 보기"
-      : "일부 잘릴 수 있지만 화면을 꽉 채우기";
+    setStageIconButton(dom.screenFitButton, state.screenFitMode === "cover" ? "fit" : "fill",
+      state.screenFitMode === "cover" ? "잘림 없이 맞춤으로 보기" : "꽉 채우기 (일부 잘릴 수 있음)");
   }
+}
+
+// 화면 공유 칸 위 버튼은 캡슐처럼 아이콘만, 설명은 툴팁으로.
+function setStageIconButton(button, icon, label) {
+  button.innerHTML = uiIcon(icon);
+  button.title = label;
+  button.setAttribute("aria-label", label);
 }
 
 function revealScreenControls() {
@@ -19381,7 +19385,8 @@ function bindScreenStageResize() {
 
 function updateScreenFullscreenButton() {
   if (!dom.screenFullscreenButton) return;
-  dom.screenFullscreenButton.textContent = document.fullscreenElement === dom.screenStage ? "나가기" : "전체화면";
+  const full = document.fullscreenElement === dom.screenStage;
+  setStageIconButton(dom.screenFullscreenButton, full ? "unfull" : "full", full ? "전체화면 나가기" : "전체화면");
 }
 
 function renderScreenStage() {
@@ -19421,7 +19426,7 @@ function renderScreenStage() {
   updateScreenFullscreenButton();
   const viewing = selected || (endedPeer ? { name: endedPeer.name, kind: "screen", stream: null } : null);
   dom.screenViewerTitle.textContent = viewing
-    ? `${viewing.name} ${viewing.kind === "camera" ? "카메라" : "화면 공유"}`
+    ? `${viewing.name}님의 ${viewing.kind === "camera" ? "카메라" : "화면"}`
     : `화면 공유 ${shares.length}개 모두 보기`;
   dom.screenEndedNotice.textContent = endedPeer ? `${endedPeer.name}님이 화면 공유를 껐습니다` : "";
   if (viewing && dom.screenViewer.srcObject !== viewing.stream) {
@@ -19431,13 +19436,14 @@ function renderScreenStage() {
   revealScreenControls();
 
   dom.screenShareList.innerHTML = "";
-  const pills = shares.length >= 2 ? [{ id: "grid", name: "모두 보기" }, ...shares] : shares;
+  // 공유가 둘 이상일 때만 고르는 줄을 보인다(하나면 제목이 이미 누구 화면인지 말해 준다).
+  const pills = shares.length >= 2 ? [{ id: "grid", name: "모두 보기" }, ...shares] : [];
   for (const share of pills) {
     const button = document.createElement("button");
     button.className = "screen-share-pill";
     button.type = "button";
     button.dataset.screenPeerId = share.id;
-    button.textContent = share.id === state.selectedScreenPeerId && share.id !== "grid" ? `${share.name} 보는 중` : share.name;
+    button.textContent = share.name;
     button.classList.toggle("active", share.id === state.selectedScreenPeerId);
     dom.screenShareList.append(button);
   }

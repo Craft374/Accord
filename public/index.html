@@ -131,10 +131,10 @@
             <div class="screen-stage-head">
               <strong id="screenViewerTitle">화면 공유</strong>
               <div class="screen-stage-actions">
-                <button class="secondary" id="screenFitButton" type="button">채우기</button>
-                <button class="secondary" id="screenPipButton" type="button" title="작은 창으로 띄우기 (PIP)">PIP</button>
-                <button class="secondary" id="screenFullscreenButton" type="button">전체화면</button>
-                <button class="secondary" id="screenViewerCloseButton" type="button">닫기</button>
+                <button id="screenFitButton" type="button" title="꽉 채우기" aria-label="꽉 채우기"></button>
+                <button id="screenPipButton" type="button" title="작은 창으로 띄우기 (PIP)" aria-label="작은 창으로 띄우기 (PIP)"></button>
+                <button id="screenFullscreenButton" type="button" title="전체화면" aria-label="전체화면"></button>
+                <button id="screenViewerCloseButton" type="button" title="그만 보기" aria-label="그만 보기"><svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
               </div>
             </div>
             <video id="screenViewer" autoplay playsinline></video>
