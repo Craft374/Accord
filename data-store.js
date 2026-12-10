@@ -47,7 +47,7 @@ const ROOM_LAYOUT_MAX_DEPTH = 32;
 let db = { users: [], codeCounter: 0 };
 let sessions = Object.create(null); // token -> { userId, createdAt }. 상속 속성(constructor 등)이 토큰으로 잡히지 않게 프로토타입 없음
 let channelsDb = { channels: [] };
-let dmThreads = []; // [{ id, users:[a,b], lastAt, lastText, lastFrom }]
+let dmThreads = []; // [{ id, users:[a,b], lastAt, lastText, lastFrom, unread:{userId:n}, reads:{userId:at} }]
 let uploadOwners = {}; // 파일명 -> 올린 userId
 
 function init() {
@@ -2537,8 +2537,23 @@ function addDmMessage(userA, userB, message) {
   thread.lastAt = message.at;
   thread.lastText = message.text ? String(message.text).slice(0, 120) : (message.files && message.files.length ? "[파일]" : "");
   thread.lastFrom = message.userId;
+  // 안 읽음은 받는 쪽만 1 늘고, 보낸 쪽은 대화를 다 읽은 것으로 본다.
+  const recipient = thread.users.find((u) => u !== String(message.userId)) || "";
+  thread.unread = { ...thread.unread, [recipient]: (thread.unread?.[recipient] || 0) + 1, [String(message.userId)]: 0 };
+  thread.reads = { ...thread.reads, [String(message.userId)]: message.at };
   persistDmThreads();
   return { message, convId };
+}
+
+// userId 가 상대(otherId)와의 대화를 지금까지 다 읽었다고 기록. 바뀐 게 있으면 true.
+function markDmRead(userId, otherId, at = Date.now()) {
+  const thread = dmThreads.find((t) => t.id === dmConvId(userId, otherId));
+  const me = String(userId);
+  if (!thread || (!thread.unread?.[me] && (thread.reads?.[me] || 0) >= (thread.lastAt || 0))) return false;
+  thread.unread = { ...thread.unread, [me]: 0 };
+  thread.reads = { ...thread.reads, [me]: at };
+  persistDmThreads();
+  return true;
 }
 
 // userId 가 참여한 대화 목록(최근 순).
@@ -2703,5 +2718,6 @@ module.exports = {
   getDmMessages,
   addDmMessage,
   listDmThreads,
+  markDmRead,
   deleteDmMessage,
 };

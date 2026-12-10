@@ -100,5 +100,6 @@ button[type="submit"]:disabled { opacity: .6; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) { .blob, .glow { transition: none !important; } }
 /* 서버로 들어갈 때 카드가 위로 빠진다(서버 로그인 카드가 같은 자리로 올라온다) */
+.leaving .sky { opacity: 0; transition: opacity .3s; }
 .leaving .wrap, .leaving .launcher-version { opacity: 0; transform: translateY(-12px) scale(.98); transition: opacity .3s, transform .35s cubic-bezier(.4, 0, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .leaving .wrap { transform: none; } }

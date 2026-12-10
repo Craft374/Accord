@@ -116,6 +116,8 @@ form.addEventListener("submit", async (event) => {
     if (window.voiceDesktop?.loadServer) {
       // 카드가 먼저 빠지고 서버의 로그인 카드가 같은 자리로 올라온다. 실패하면 되돌린다.
       document.body.classList.add("leaving");
+      // 다 빠진 뒤(바탕색만 남은 뒤) 페이지를 바꿔야 바뀌는 순간의 검은 틈이 안 보인다.
+      await new Promise((resolve) => setTimeout(resolve, 300));
       const result = await window.voiceDesktop.loadServer(url, document.body.classList.contains("dark") ? "dark" : "light");
       // 성공 시엔 창이 서버 페이지로 넘어가므로 아래 코드는 실행되지 않는다.
       if (!result?.ok) {

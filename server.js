@@ -557,7 +557,7 @@ function handleUpgrade(req, socket) {
     tableJoinedAt: 0,
     logRoomId: "", // 현재 보고 있는 로그방(실시간 로그 대상 판별용)
     logChannelId: "", // 그 로그방이 속한 채널(채널 단위 피드라 따로 보관)
-    dmUserId: "", // 현재 보고 있는 DM 상대(읽음 판별용)
+    dmUserId: "", // 지금 열어 둔 DM 상대 — 이 사람이 보낸 DM 은 받자마자 읽음 처리
     roomJoinedAt: 0, // 통화방 접속 시각(통계용 접속시간 누적)
     chatJoinedAt: 0, // 채팅방 보기 시작 시각(통계용)
     drawJoinedAt: 0, // 그림판 보기 시작 시각(통계용)
@@ -4237,6 +4237,8 @@ function dmThreadsFor(userId) {
       lastAt: t.lastAt || 0,
       lastText: t.lastText || "",
       lastFrom: t.lastFrom || "",
+      unread: t.unread?.[userId] || 0,
+      partnerReadAt: t.reads?.[otherId] || 0, // 상대가 마지막으로 읽은 시각 — 내 메시지 "읽음" 표시용
     };
   });
 }
@@ -4283,6 +4285,10 @@ function handleDmMessage(client, message) {
         partner: dmUserView(partner),
         messages: store.getDmMessages(client.userId, partner.id),
       });
+      if (store.markDmRead(client.userId, partner.id)) {
+        sendDmThreads(client.userId); // 다른 기기의 안 읽음 배지도 지운다
+        sendDmThreads(partner.id); // 상대 화면에 "읽음"
+      }
       return true;
     }
     case "dm:close": {
@@ -4313,6 +4319,10 @@ function handleDmMessage(client, message) {
       if (res.error) {
         send(client, { type: "dm-error", message: res.error });
         return true;
+      }
+      // 상대가 이 대화를 열어 두고 있으면 바로 읽은 것으로 친다.
+      if ([...clients.values()].some((c) => c.userId === partner.id && c.dmUserId === client.userId)) {
+        store.markDmRead(partner.id, client.userId, msg.at);
       }
       const payload = { type: "dm:message", users: [client.userId, partner.id], message: msg };
       deliverToUser(client.userId, payload);

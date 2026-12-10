@@ -69,6 +69,7 @@ function uiIcon(name) {
     spk: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><path d="M17 8a5 5 0 0 1 0 8"/><path d="M19.5 5.5a9 9 0 0 1 0 13"/>',
     spkoff: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><line x1="17" y1="9" x2="22" y2="14"/><line x1="22" y1="9" x2="17" y2="14"/>',
     scr: '<rect x="3" y="4" width="18" height="13" rx="2"/><line x1="9" y1="21" x2="15" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+    snd: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     end: '<path d="M3.5 9.5a16 16 0 0 1 17 0v3.2c0 .9-.7 1.6-1.6 1.6h-2.3c-.8 0-1.5-.6-1.6-1.4l-.2-1.4a12 12 0 0 0-5.6 0l-.2 1.4c-.1.8-.8 1.4-1.6 1.4H5.1c-.9 0-1.6-.7-1.6-1.6z"/>',
   };
   return `<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.voice}</svg>`;
@@ -104,7 +105,6 @@ const state = {
   systemStream: null,
   systemCaptureTrack: null,
   systemTrack: null,
-  systemEchoFilter: null,
   systemCaptureMode: localStorage.getItem("voiceChatSystemCaptureMode") === "program" ? "program" : "full",
   systemCaptureKind: "",
   screenStream: null,
@@ -492,7 +492,6 @@ const dom = {
   programAudioList: document.querySelector("#programAudioList"),
   programAudioSelectedList: document.querySelector("#programAudioSelectedList"),
   programAudioStatus: document.querySelector("#programAudioStatus"),
-  loopbackEchoReductionToggle: document.querySelector("#loopbackEchoReductionToggle"),
   lowLatencyToggle: document.querySelector("#lowLatencyToggle"),
   highQualityToggle: document.querySelector("#highQualityToggle"),
   localState: document.querySelector("#localState"),
@@ -702,7 +701,6 @@ async function init() {
     if (dom.focusExitButton) dom.focusExitButton.textContent = "집중모드 나가기";
     window.accordHandleBack = handleAndroidBack;
   }
-  restoreLoopbackEchoReductionSetting();
   restoreSystemCaptureModeSetting();
   restoreScreenShareSettings();
   state.outputSink.supported = supportsOutputSinkSelection();
@@ -790,6 +788,7 @@ function bindEvents() {
     else if (act === "deafen") toggleDeafen();
     else if (act === "leave") dom.leaveButton.click();
     else if (act === "share") toggleScreenShare();
+    else if (act === "sound") toggleSystemAudioShare();
     else if (act === "watch") {
       const share = getActiveScreenShares().find((s) => s.id !== "local");
       showCallView();
@@ -798,10 +797,7 @@ function bindEvents() {
   });
   dom.callIconMic?.addEventListener("click", toggleMute);
   dom.callIconScreen?.addEventListener("click", toggleScreenShare);
-  dom.callIconSound?.addEventListener("click", () => {
-    dom.systemAudioToggle.checked = !dom.systemAudioToggle.checked;
-    handleSystemAudioToggle();
-  });
+  dom.callIconSound?.addEventListener("click", toggleSystemAudioShare);
   if (dom.callStatusIconsToggle) dom.callStatusIconsToggle.checked = !state.callStatusIconsHidden;
   dom.callStatusIconsToggle?.addEventListener("change", () => {
     state.callStatusIconsHidden = !dom.callStatusIconsToggle.checked;
@@ -1017,12 +1013,6 @@ function bindEvents() {
     renderProgramAudioSources();
     if (state.systemSharing && isProgramSystemAudioMode()) restartSystemAudio();
   });
-  dom.loopbackEchoReductionToggle.addEventListener("change", () => {
-    resetEchoProbe();
-    localStorage.setItem("voiceChatLoopbackEchoReduction", dom.loopbackEchoReductionToggle.checked ? "1" : "0");
-    if (state.systemSharing) restartSystemAudio();
-    updateSetupStatus();
-  });
 
   for (const toggle of [
     dom.noiseSuppressionToggle,
@@ -1038,11 +1028,6 @@ function bindEvents() {
       });
     });
   }
-}
-
-function restoreLoopbackEchoReductionSetting() {
-  dom.loopbackEchoReductionToggle.checked = false;
-  localStorage.setItem("voiceChatLoopbackEchoReduction", "0");
 }
 
 function restoreSystemCaptureModeSetting() {
@@ -1383,6 +1368,9 @@ function onAuthOk(message) {
   updateControls();
   // 로그인 시점 채널 목록 요청(서버가 auth-ok 직후 자동으로도 보내지만 안전하게 한 번 더).
   sendSocket({ type: "channel:list" });
+  // DM 안 읽음 배지는 서버가 기억한다. 재접속이면 열어 둔 대화도 서버에 다시 알려 읽음 판별을 잇는다.
+  sendSocket({ type: "dm:list" });
+  if (state.dm.open && state.dm.activeUserId) sendSocket({ type: "dm:open", userId: state.dm.activeUserId });
 }
 
 function onAuthError(message) {
@@ -2775,6 +2763,12 @@ function rebuildLocalStream() {
   dom.localState.textContent = getLocalStateText();
 }
 
+// 우상단 아이콘·통화 캡슐 공용: 컴퓨터 소리 공유 켜기/끄기. 끝나면 버튼 상태를 다시 그린다.
+async function toggleSystemAudioShare() {
+  dom.systemAudioToggle.checked = !dom.systemAudioToggle.checked;
+  try { await handleSystemAudioToggle(); } finally { updateControls(); }
+}
+
 async function handleSystemAudioToggle() {
   if (!dom.systemAudioToggle.checked) {
     if (state.currentRoom) {
@@ -3148,7 +3142,7 @@ async function attachSystemTrack(stream, track, message, captureKind = "device",
   state.systemCaptureTrack = track;
   state.systemCaptureKind = captureKind;
   await enforceSystemAudioTrackConstraints(state.systemCaptureTrack);
-  state.systemTrack = await createSystemSendTrack(state.systemCaptureTrack);
+  state.systemTrack = state.systemCaptureTrack;
   state.systemTrack.contentHint = "music";
   state.systemSharing = true;
   state.systemCaptureTrack.addEventListener("ended", () => {
@@ -3171,32 +3165,6 @@ async function attachSystemTrack(stream, track, message, captureKind = "device",
   if (captureKind === "program") scheduleProgramAudioSilenceWarning();
 }
 
-async function createSystemSendTrack(track) {
-  closeSystemEchoFilter();
-  if (!shouldUseWindowsLoopbackEchoReducer()) return track;
-
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return track;
-
-  try {
-    const context = new AudioContext({ latencyHint: "interactive", sampleRate: 48000 });
-    const source = context.createMediaStreamSource(new MediaStream([track]));
-    const destination = context.createMediaStreamDestination();
-    source.connect(destination);
-    state.systemEchoFilter = { context, source, destination, remoteNodes: new Map() };
-    syncSystemEchoFilterRemoteSources();
-    context.resume().catch(() => {});
-    const sendTrack = destination.stream.getAudioTracks()[0];
-    if (sendTrack) {
-      sendTrack.contentHint = "music";
-      return sendTrack;
-    }
-  } catch {}
-
-  closeSystemEchoFilter();
-  return track;
-}
-
 async function enforceSystemAudioTrackConstraints(track) {
   if (!track?.applyConstraints) return;
   await track.applyConstraints(getSystemAudioCaptureConstraints()).catch(() => {});
@@ -3208,7 +3176,6 @@ async function stopSystemAudio({ renegotiate = true, notify = true } = {}) {
   stopSystemShareMeter();
   await stopProgramAudioProcess();
   for (const track of state.systemStream?.getTracks() || []) track.stop();
-  closeSystemEchoFilter();
   state.systemStream = null;
   state.systemCaptureTrack = null;
   state.systemTrack = null;
@@ -5133,7 +5100,6 @@ function setupRemotePlayback(peer, track, role, streamId = track.id) {
   dom.remoteAudios.append(audio);
   playback.levelProbe = startPlaybackLevelProbe(playback);
   applyPlaybackVolume(playback);
-  syncSystemEchoFilterRemoteSources();
   applySinkToAudio(audio).finally(() => {
     audio.play().catch(() => {});
   });
@@ -5206,7 +5172,6 @@ function applyReceiverLatency(peer) {
 
 function cleanupPlayback(playback) {
   if (!playback) return;
-  detachSystemEchoFilterPlayback(playback);
   playback.audio?.remove();
   playback.levelProbe?.stop?.();
   closePlaybackPipeline(playback);
@@ -5271,103 +5236,6 @@ function makePlaybackPipeline(stream) {
   } catch {
     return null;
   }
-}
-
-function syncSystemEchoFilterRemoteSources() {
-  const filter = state.systemEchoFilter;
-  if (!filter) return;
-
-  const active = new Set();
-  for (const peer of state.peers.values()) {
-    for (const playback of [peer.remote.mic, peer.remote.system]) {
-      if (!playback?.sourceStream || playback.track?.readyState !== "live") continue;
-      active.add(playback);
-      attachSystemEchoFilterPlayback(playback);
-    }
-  }
-
-  for (const playback of [...filter.remoteNodes.keys()]) {
-    if (!active.has(playback)) detachSystemEchoFilterPlayback(playback);
-  }
-}
-
-function attachSystemEchoFilterPlayback(playback) {
-  const filter = state.systemEchoFilter;
-  if (!filter || filter.remoteNodes.has(playback)) return;
-
-  try {
-    const source = filter.context.createMediaStreamSource(playback.sourceStream);
-    const inputGain = filter.context.createGain();
-    const taps = [
-      makeSystemEchoFilterTap(filter.context, 0.035, -0.34),
-      makeSystemEchoFilterTap(filter.context, 0.075, -0.28),
-      makeSystemEchoFilterTap(filter.context, 0.12, -0.18),
-      makeSystemEchoFilterTap(filter.context, 0.17, -0.1),
-    ];
-
-    source.connect(inputGain);
-    for (const tap of taps) {
-      inputGain.connect(tap.delay);
-      tap.delay.connect(tap.gain);
-      tap.gain.connect(filter.destination);
-    }
-
-    filter.remoteNodes.set(playback, { source, inputGain, taps });
-    updateSystemEchoFilterPlaybackGain(playback);
-  } catch {}
-}
-
-function makeSystemEchoFilterTap(context, delaySeconds, gainValue) {
-  const delay = context.createDelay(0.24);
-  const gain = context.createGain();
-  delay.delayTime.value = delaySeconds;
-  gain.gain.value = gainValue;
-  return { delay, gain };
-}
-
-function detachSystemEchoFilterPlayback(playback) {
-  const filter = state.systemEchoFilter;
-  const nodes = filter?.remoteNodes?.get(playback);
-  if (!nodes) return;
-
-  nodes.source.disconnect?.();
-  nodes.inputGain.disconnect?.();
-  for (const tap of nodes.taps || []) {
-    tap.delay.disconnect?.();
-    tap.gain.disconnect?.();
-  }
-  filter.remoteNodes.delete(playback);
-}
-
-function updateSystemEchoFilterPlaybackGain(playback) {
-  const filter = state.systemEchoFilter;
-  const nodes = filter?.remoteNodes?.get(playback);
-  if (!nodes) return;
-
-  const target = getSystemEchoFilterPlaybackGain(playback);
-  try {
-    nodes.inputGain.gain.setTargetAtTime(target, filter.context.currentTime, 0.035);
-  } catch {
-    nodes.inputGain.gain.value = target;
-  }
-}
-
-function getSystemEchoFilterPlaybackGain(playback) {
-  if (!shouldUseWindowsLoopbackEchoReducer()) return 0;
-  if (!playback || playback.audio?.muted || playback.track?.readyState !== "live") return 0;
-  if (!playback.pipeline && playback.audio?.volume === 0) return 0;
-  const gain = Math.max(0, Math.min(2, playback.volumeGain ?? 1));
-  return gain * 0.86;
-}
-
-function closeSystemEchoFilter() {
-  const filter = state.systemEchoFilter;
-  if (!filter) return;
-  for (const playback of [...filter.remoteNodes.keys()]) detachSystemEchoFilterPlayback(playback);
-  for (const track of filter.destination?.stream?.getTracks?.() || []) track.stop();
-  filter.source?.disconnect?.();
-  filter.context?.close?.().catch(() => {});
-  state.systemEchoFilter = null;
 }
 
 function tuneSender(sender, role) {
@@ -6092,7 +5960,6 @@ function stopLocalMedia() {
   // 프로그램별·전체 컴퓨터 소리(윈도우 헬퍼)와 안드로이드 사운드 공유는 트랙만 멈추면 캡처가 계속 도므로 함께 끈다.
   if (state.programAudioProcess) stopProgramAudioProcess().catch(() => {});
   for (const track of state.systemStream?.getTracks() || []) track.stop();
-  closeSystemEchoFilter();
   state.systemStream = null;
   state.systemCaptureTrack = null;
   state.systemTrack = null;
@@ -7552,7 +7419,6 @@ function getSetupStatusText() {
   if (!window.isSecureContext && !isLocalHost(location.hostname)) return "보안 확인";
   const issue = getWindowsAudioRoutingIssue() || getMacAudioRoutingIssue();
   if (issue) return issue;
-  if (isWindowsLoopbackEchoReductionActive()) return "헤드셋 보정";
   return "좋음";
 }
 
@@ -7563,7 +7429,7 @@ function assertSafeMacAudioRouting(wantsSystem = state.systemSharing || dom.syst
 }
 
 // 전체 컴퓨터 소리 공유 중 헤드셋 출력을 "문제"로 보고하지 않는다 — 사용자가 원치 않으면
-// 프로그램별 소리 공유나 헤드셋 반향 보정을 직접 선택한다(자동 강제전환/차단 없음).
+// 프로그램별 소리 공유를 직접 선택한다(자동 강제전환/차단 없음).
 function getWindowsAudioRoutingIssue(wantsSystem = state.systemSharing || dom.systemAudioToggle.checked) {
   if (!wantsSystem || !desktop.isDesktop || desktop.platform !== "win32") return "";
   if (isProgramSystemAudioMode()) return "";
@@ -7738,7 +7604,6 @@ function applyPlaybackVolume(playback) {
     playback.audio.volume = effGain;
     playback.audio.play().catch(() => {});
     updatePlaybackOutputLevel(playback);
-    updateSystemEchoFilterPlaybackGain(playback);
     return;
   }
 
@@ -7752,7 +7617,6 @@ function applyPlaybackVolume(playback) {
     .finally(() => playback.audio.play().catch(() => {}));
 
   updatePlaybackOutputLevel(playback);
-  updateSystemEchoFilterPlaybackGain(playback);
 }
 
 function getPlaybackVolumePercent(playback) {
@@ -16488,6 +16352,7 @@ function closeDmMode() {
   if (!state.dm.open) return;
   state.dm.open = false;
   document.body.classList.remove("dm-open");
+  sendSocket({ type: "dm:close" }); // 닫은 뒤 오는 DM 은 안 읽음으로 남는다
   if (dom.dmNewRow) dom.dmNewRow.hidden = true;
   renderChannelRail();
 }
@@ -16568,8 +16433,29 @@ function setDmHeader(partner) {
 
 function handleDmThreads(message) {
   state.dm.threads = message.threads || [];
+  const viewing = state.dm.open ? state.dm.activeUserId : "";
+  state.dm.unread = {};
+  for (const t of state.dm.threads) if (t.unread > 0 && t.userId !== viewing) state.dm.unread[t.userId] = t.unread;
   if (state.dm.open) renderDmThreads();
   renderChannelRail();
+  updateDmReadMark();
+}
+
+// 내가 보낸 마지막 메시지 밑에 상대가 읽었는지 표시한다(서버가 준 상대의 마지막 읽은 시각 기준).
+function updateDmReadMark() {
+  if (!dom.dmMessages) return;
+  dom.dmMessages.querySelector(".dm-read-mark")?.remove();
+  const myId = state.auth.user?.id;
+  const last = state.dm.messages[state.dm.messages.length - 1];
+  if (!last || last.userId !== myId) return;
+  const readAt = state.dm.threads.find((t) => t.userId === state.dm.activeUserId)?.partnerReadAt || 0;
+  if (readAt < last.at) return;
+  const line = dom.dmMessages.querySelector(`.dm-msg-line[data-msg-id="${CSS.escape(last.id)}"]`);
+  if (!line) return;
+  const mark = document.createElement("span");
+  mark.className = "dm-read-mark";
+  mark.textContent = "읽음";
+  line.after(mark);
 }
 
 function handleDmHistory(message) {
@@ -16671,6 +16557,7 @@ function renderDmMessages() {
     currentBody.append(renderDmMessageLine(msg, myId));
     prev = msg;
   }
+  updateDmReadMark();
 }
 
 function renderDmMessageLine(msg, myId) {
@@ -19743,6 +19630,7 @@ function renderCallCapsule() {
     <button class="call-capsule-btn${state.muted ? " off" : ""}" type="button" data-cap="mute" title="${state.muted ? "마이크 켜기" : "마이크 끄기"} (Ctrl+Shift+M)">${uiIcon(state.muted ? "micoff" : "mic")}</button>
     <button class="call-capsule-btn${state.deafened ? " off" : ""}" type="button" data-cap="deafen" title="${state.deafened ? "소리 켜기" : "소리 끄기"}">${uiIcon(state.deafened ? "spkoff" : "spk")}</button>
     <button class="call-capsule-btn${state.screenSharing ? " on" : ""}" type="button" data-cap="share" title="${state.screenSharing ? "화면 공유 끄기" : "내 화면 공유"}">${uiIcon("scr")}</button>
+    ${dom.systemAudioAction?.hidden ? "" : `<button class="call-capsule-btn${state.systemSharing ? " on" : ""}" type="button" data-cap="sound" title="${state.systemSharing ? "컴퓨터 소리 공유 끄기" : "컴퓨터 소리 공유"}"${dom.systemAudioToggle?.disabled ? " disabled" : ""}>${uiIcon("snd")}</button>`}
     <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">${uiIcon("end")}</button>`;
   cap.querySelector(".call-capsule-info b").textContent = label;
   cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
@@ -20213,7 +20101,7 @@ function endAutoOutputOverride() {
 async function selectSafeOutputDeviceForSystemShare() {
   if (isProgramSystemAudioMode()) return true;
   // Windows 전체 컴퓨터 소리 공유는 출력 장치를 건드리지 않는다(예전엔 헤드셋→스피커로 자동전환해 혼란을
-  // 줬음). 에코가 싫으면 프로그램별 소리 공유를 쓰거나 헤드셋 반향 보정을 켜라고 안내만 한다.
+  // 줬음). 에코가 싫으면 프로그램별 소리 공유를 쓰라고 안내만 한다.
   if (isWindowsSystemAudioShareActive()) return true;
   if (!isVirtualSystemAudioSupported()) return true;
 
@@ -20267,32 +20155,8 @@ function isWindowsSystemAudioShareActive() {
     (state.systemSharing || dom.systemAudioToggle.checked);
 }
 
-function isWindowsSystemShareSafeOutputOption(option) {
-  if (!isWindowsSystemAudioShareActive()) return true;
-  if (!option?.value) return false;
-  if (isVirtualAudioDeviceLabel(option.textContent)) return false;
-  return !isLikelyHeadsetLoopbackOutputLabel(option.textContent);
-}
-
-function shouldUseWindowsLoopbackEchoReducer() {
-  if (!desktop.isDesktop || desktop.platform !== "win32") return false;
-  // 프로세스 루프백(프로그램별·전체 공유)은 Accord 자신의 소리를 애초에 빼고 잡아 보정할 반향이 없다.
-  if (state.programAudioProcess) return false;
-  if (!dom.loopbackEchoReductionToggle.checked) return false;
-  const selected = dom.outputDeviceSelect.selectedOptions[0];
-  return !isWindowsSystemShareSafeOutputOption(selected);
-}
-
-function isWindowsLoopbackEchoReductionActive() {
-  return Boolean(state.systemEchoFilter);
-}
-
-function isLikelyHeadsetLoopbackOutputLabel(label) {
-  return /headset|headphones?|hands.?free|ag audio|bluetooth|airpods|buds|earbuds|헤드셋|헤드폰|이어폰|이어버드/i.test(String(label || ""));
-}
-
 function getWindowsSystemShareOutputMessage() {
-  return "Windows 헤드셋 출력은 통화 소리가 컴퓨터 사운드 공유에 다시 들어갈 수 있습니다. 헤드셋 반향 보정을 켜거나 스피커/모니터 같은 별도 출력 장치를 선택해 주세요.";
+  return "Windows 헤드셋 출력은 통화 소리가 컴퓨터 사운드 공유에 다시 들어갈 수 있습니다. 프로그램별 소리 공유를 쓰거나 스피커/모니터 같은 별도 출력 장치를 선택해 주세요.";
 }
 
 function isVirtualAudioDeviceLabel(label) {
