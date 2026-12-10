@@ -559,6 +559,26 @@ function liveDecorations(view) {
           const url = childNodes(node, "URL")[0];
           const labelFrom = marks[0]?.to ?? node.from;
           const labelTo = marks[1]?.from ?? url?.from ?? node.to;
+          // [[이름]] — Lezer 는 안쪽 [이름] 만 Link 로 보고 바깥 대괄호는 그냥 글자로 둔다. 그 모양이면 위키링크로 그린다.
+          const labelText = state.doc.sliceString(labelFrom, labelTo);
+          const wikiName = !url && marks.length === 2 && node.parent?.name !== "Image" &&
+            state.doc.sliceString(node.from - 1, node.from) === "[" && state.doc.sliceString(node.to, node.to + 1) === "]"
+            ? labelText.split(/[|#]/)[0].trim() : "";
+          if (wikiName) {
+            const wikiActive = selectionTouches(state, node.from - 1, node.to + 1);
+            // 렌더된 상태(커서 밖)에만 cm-live-wikilink 를 붙인다 — 이 클래스가 있으면 그냥 클릭으로 이동(아래 mousedown).
+            add(Decoration.mark({
+              class: wikiActive ? "cm-live-link" : "cm-live-link cm-live-wikilink",
+              attributes: { "data-wikilink": wikiName },
+            }).range(labelFrom, labelTo));
+            if (!wikiActive) {
+              const pipe = labelText.indexOf("|");
+              // [[이름|별칭]] 은 별칭만 보인다(별칭이 비었으면 원문 그대로).
+              hide(node.from - 1, pipe >= 0 && labelText.slice(pipe + 1).trim() ? labelFrom + pipe + 1 : labelFrom);
+              hide(labelTo, node.to + 1);
+            }
+            return;
+          }
           const href = url ? state.doc.sliceString(url.from, url.to) : "";
           if (labelFrom < labelTo) add(Decoration.mark({ class: "cm-live-link", attributes: { "data-href": href } }).range(labelFrom, labelTo));
           if (!active) {
@@ -751,6 +771,29 @@ function operationsToChanges(ops) {
 // theme facet 이 바뀌면 CM6 가 무조건 다시 재므로, 빈 테마 둘을 번갈아 끼워 그 경로를 태운다.
 const measureFlipThemes = [EditorView.theme({}), EditorView.theme({})];
 
+// 목록 이어쓰기(Enter). lang-markdown 은 첫 두 항목 사이에 빈 줄이 있는 "느슨한" 목록이면 Enter 마다
+// 빈 줄 + 마커를 넣는다(nonTightList). 그래서 빈 줄이 한 번 생기면 이후 모든 항목 사이에 빈 줄이 쌓였다
+// (한글로 "ㅇ" 엔터를 반복하면 "- [ ] ㅇ / 빈 줄 / - [ ] ㅇ ..."). 옵시디언처럼 마커만 잇도록 그 빈 줄을 걷어낸다.
+const continueMarkup = insertNewlineContinueMarkupCommand({ nonTightLists: false });
+function continueMarkupTight(view) {
+  return continueMarkup({
+    state: view.state,
+    dispatch(tr) {
+      const specs = [];
+      let stripped = false;
+      tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+        const insert = inserted.toString();
+        const tight = insert.replace(/^\n[ \t>]*(?=\n)/, "");
+        if (tight !== insert) stripped = true;
+        specs.push({ from: fromA, to: toA, insert: tight });
+      });
+      if (!stripped) return view.dispatch(tr);
+      const changes = tr.startState.changes(specs);
+      view.dispatch({ changes, selection: tr.startState.selection.map(changes, 1), scrollIntoView: true, userEvent: "input" });
+    },
+  });
+}
+
 function createMemoEditor(options) {
   const readOnly = new Compartment();
   const measureFlip = new Compartment();
@@ -777,10 +820,11 @@ function createMemoEditor(options) {
     // 두 번째(마지막) 항목이 비어있을 때 Enter를 누르면, 목록을 "느슨하게" 바꿔 위에 빈 줄을
     // 끼워넣는 기본 동작 대신 다른 항목들처럼 마커만 지우고 목록을 빠져나오게 한다.
     Prec.high(keymap.of([
-      { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+      { key: "Enter", run: continueMarkupTight },
       { key: "Backspace", run: deleteMarkupBackward },
     ])),
     EditorView.lineWrapping,
+    EditorView.baseTheme({ ".cm-live-wikilink": { cursor: "pointer" } }),
     EditorState.tabSize.of(2),
     // 줄번호가 9→10줄, 99→100줄처럼 자릿수가 늘어날 때 거터 폭이 넓어지며 기존 숫자들이 옆으로 밀리던 문제.
     // 3자리로 항상 고정 폭을 예약해 두면(옵시디언과 동일한 체감) 그 안에서는 밀림이 없다.
@@ -802,6 +846,13 @@ function createMemoEditor(options) {
     EditorView.domEventHandlers({
       // Ctrl/Cmd+클릭. 터치는 읽기 전용이면 탭, 편집 중이면 길게 눌러 연다.
       mousedown(event, view) {
+        // 위키링크: 렌더된 링크는 그냥 클릭, 원문이 드러난 상태에선 Ctrl/Cmd+클릭. 커서는 안으로 옮기지 않는다.
+        const wiki = event.button === 0 && event.target?.closest?.("[data-wikilink]");
+        if (wiki && (event.ctrlKey || event.metaKey || (wiki.classList.contains("cm-live-wikilink") && !event.shiftKey))) {
+          event.preventDefault();
+          view.dom.dispatchEvent(new CustomEvent("accord-wikilink", { bubbles: true, detail: { name: wiki.dataset.wikilink } }));
+          return true;
+        }
         if (!event.ctrlKey && !event.metaKey && !(isTouchOnly() && view.state.readOnly)) return false;
         return openLiveLink(event);
       },
