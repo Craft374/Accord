@@ -250,7 +250,6 @@ const dom = {
   settingsButton: document.querySelector("#settingsButton"),
   settingsModal: document.querySelector("#settingsModal"),
   settingsCloseButton: document.querySelector("#settingsCloseButton"),
-  roomLimitLiveSelect: document.querySelector("#roomLimitLiveSelect"),
   versionLabel: document.querySelector("#versionLabel"),
   statusBadge: document.querySelector("#statusBadge"),
   statusText: document.querySelector("#statusText"),
@@ -354,7 +353,6 @@ const dom = {
   memoFontWeightSelect: document.querySelector("#memoFontWeightSelect"),
   memoFontManageButton: document.querySelector("#memoFontManageButton"),
   memoColorPick: document.querySelector("#memoColorPick"),
-  drawPanel: document.querySelector("#drawPanel"),
   drawRoomName: document.querySelector("#drawRoomName"),
   drawStatus: document.querySelector("#drawStatus"),
   drawToolPen: document.querySelector("#drawToolPen"),
@@ -391,7 +389,6 @@ const dom = {
   drawLayerMergeBtn: document.querySelector("#drawLayerMergeBtn"),
   drawLayerBulkDelBtn: document.querySelector("#drawLayerBulkDelBtn"),
   drawLayersResizeHandle: document.querySelector("#drawLayersResizeHandle"),
-  logPanel: document.querySelector("#logPanel"),
   logRoomName: document.querySelector("#logRoomName"),
   logSubtitle: document.querySelector("#logSubtitle"),
   logScroll: document.querySelector("#logScroll"),
@@ -569,7 +566,6 @@ const dom = {
   callIconSound: document.querySelector("#callIconSound"),
   callIconMic: document.querySelector("#callIconMic"),
   callStatusIconsToggle: document.querySelector("#callStatusIconsToggle"),
-  uiObsidianSidebarToggle: document.querySelector("#uiObsidianSidebarToggle"),
   settingsTabs: document.querySelector("#settingsTabs"),
   soundPrefsList: document.querySelector("#soundPrefsList"),
   layout: document.querySelector(".layout"),
@@ -590,7 +586,6 @@ const dom = {
   memoColorStrongEm: document.querySelector("#memoColorStrongEm"),
   memoColorMarker: document.querySelector("#memoColorMarker"),
   resetMemoColorsButton: document.querySelector("#resetMemoColorsButton"),
-  focusBar: document.querySelector("#focusBar"),
   focusBarTitle: document.querySelector("#focusBarTitle"),
   focusExitButton: document.querySelector("#focusExitButton"),
   chatFocusButton: document.querySelector("#chatFocusButton"),
@@ -610,7 +605,6 @@ const dom = {
   profileBannerClear: document.querySelector("#profileBannerClear"),
   profileGradientRow: document.querySelector("#profileGradientRow"),
   accountAvatarClear: document.querySelector("#accountAvatarClear"),
-  accountSection: document.querySelector("#accountSection"),
   accountAvatar: document.querySelector("#accountAvatar"),
   accountName: document.querySelector("#accountName"),
   accountCode: document.querySelector("#accountCode"),
@@ -639,7 +633,6 @@ const dom = {
   adminUserList: document.querySelector("#adminUserList"),
   adminMessage: document.querySelector("#adminMessage"),
   // AI방
-  aiPanel: document.querySelector("#aiPanel"),
   aiRoomName: document.querySelector("#aiRoomName"),
   aiSubtitle: document.querySelector("#aiSubtitle"),
   aiModelSelect: document.querySelector("#aiModelSelect"),
@@ -1887,19 +1880,6 @@ function formatTimestamp(ms) {
   } catch {
     return "-";
   }
-}
-
-function fileToDataUrl(file, maxBytes) {
-  return new Promise((resolve, reject) => {
-    if (maxBytes && file.size > maxBytes) {
-      reject(new Error(`이미지가 너무 큽니다. ${Math.round(maxBytes / 1000)}KB 이하로 올려주세요.`));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("이미지를 읽지 못했습니다."));
-    reader.readAsDataURL(file);
-  });
 }
 
 // ===== 이미지 크롭(정사각형) — 프로필/채널 아이콘 공용 =====
@@ -5900,11 +5880,6 @@ function initLayoutControls() {
     localStorage.setItem("accordDrawHintHidden", dom.drawHintToggle.checked ? "0" : "1");
     applyDrawHintPref();
   });
-  applyUiObsidianSidebarPref();
-  dom.uiObsidianSidebarToggle?.addEventListener("change", () => {
-    localStorage.setItem("accordUiObsidianSidebar", dom.uiObsidianSidebarToggle.checked ? "1" : "0");
-    applyUiObsidianSidebarPref();
-  });
 }
 
 // 그림판 레이어 이름 표시 여부(설정 > 화면). 기본은 표시.
@@ -5912,13 +5887,6 @@ function applyDrawLayerNamesPref() {
   const hidden = localStorage.getItem("accordDrawLayerNamesHidden") === "1";
   document.body.classList.toggle("hide-draw-layer-names", hidden);
   if (dom.drawLayerNamesToggle) dom.drawLayerNamesToggle.checked = !hidden;
-}
-
-// 방·그룹 목록 스타일(설정 > 화면). 기본은 디스코드 스타일, 켜면 옵시디언 트리 스타일.
-function applyUiObsidianSidebarPref() {
-  const on = localStorage.getItem("accordUiObsidianSidebar") === "1";
-  document.body.classList.toggle("ui-obsidian-sidebar", on);
-  if (dom.uiObsidianSidebarToggle) dom.uiObsidianSidebarToggle.checked = on;
 }
 
 // 그림판 아래 사용법 설명(.draw-hint) 표시 여부(설정 > 화면). 기본은 표시.
@@ -7849,8 +7817,6 @@ function canAttachCh(channel) {
   if (!channel.attachRestricted) return true;
   return memberHasCap(channel, "attachFile");
 }
-// 하위호환: 이모지 관리(추가 또는 삭제) 가능 여부.
-function canManageEmoji(channel) { return canAddEmoji(channel) || canRemoveEmoji(channel); }
 // 방 이름 변경 권한(대표·개별허용·역할).
 function canRenameRoom(channel) { return memberHasCap(channel, "renameRoom"); }
 // 방 상단 헤더 클릭으로 "방 설정"을 열 수 있는지(대표자 또는 방 이름 변경 권한 보유자).
@@ -16474,20 +16440,10 @@ function logDayLabel(ts) {
   return d.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 }
 
-function scrollLogToBottom() {
-  if (dom.logScroll) dom.logScroll.scrollTop = dom.logScroll.scrollHeight;
-}
-
 // 정렬 방향에 따라 "가장 최근" 쪽으로 스크롤(오래된순=아래, 최신순=위).
 function scrollLogToNewest() {
   if (!dom.logScroll) return;
   dom.logScroll.scrollTop = state.activeLog?.sort === "desc" ? 0 : dom.logScroll.scrollHeight;
-}
-
-function logIsNearBottom() {
-  const el = dom.logScroll;
-  if (!el) return true;
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
 }
 
 function logIsNearNewest() {
@@ -19051,7 +19007,6 @@ function renderCurrentRoom() {
   dom.currentRoomName.textContent = state.currentRoom.name;
   markRoomNameClickable(dom.currentRoomName, state.channels.find((c) => c.id === state.currentRoom.channelId));
   dom.currentRoomMeta.textContent = currentRoomMetaText();
-  if (dom.roomLimitLiveSelect) dom.roomLimitLiveSelect.value = String(state.currentRoom.limit);
   startCallRuntimeTimer();
 }
 

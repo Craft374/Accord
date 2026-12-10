@@ -1390,10 +1390,6 @@ function closeClient(client) {
   removeClient(client);
 }
 
-function sendSignal(target, data) {
-  send(target, data);
-}
-
 function logServer(message, client = null) {
   const stamp = new Date().toISOString();
   const who = client ? ` id=${client.id} name=${client.name || "Guest"}` : "";

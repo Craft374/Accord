@@ -214,9 +214,7 @@ body.in-call .app {
 
 .topbar,
 .top-actions,
-.section-head,
-.call-head,
-.room-main {
+.call-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -546,14 +544,6 @@ body.focus-mode .layout {
   margin-left: 0;
 }
 
-.side-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  padding: 14px;
-}
 
 .main-panel,
 .main-empty {
@@ -1397,20 +1387,6 @@ body.memo-open .log-panel {
   cursor: pointer;
 }
 
-.memo-remote-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-  padding: 8px 16px;
-  background: rgba(240, 178, 50, 0.12);
-  border-bottom: 1px solid var(--line);
-  color: var(--warning);
-  font-size: 12px;
-}
-.memo-remote-notice span {
-  flex: 1;
-}
 
 /* 분할보기: 창마다 편집기·미리보기를 따로 갖는다. 창 제목은 분할 중에만 보인다. */
 .memo-panes {
@@ -3460,24 +3436,8 @@ body.dm-open .dm-panel {
 
 /* ─── 사이드 패널: 방 만들기/목록 ─────────── */
 
-.create-room {
-  display: grid;
-  grid-template-columns: 1fr 64px;
-  gap: 8px;
-  align-items: end;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
 
-.create-room button {
-  grid-column: 1 / -1;
-}
 
-.room-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
 
 .room-list,
 .participant-list {
@@ -3502,42 +3462,15 @@ body.dm-open .dm-panel {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.room-card {
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  padding: 10px 12px;
-  transition: background 120ms ease;
-}
 
-.room-card:hover {
-  background: #404249;
-}
 
 .room-card-current {
   outline: 1px solid rgba(88, 101, 242, 0.55);
 }
 
-.room-main {
-  align-items: center;
-}
 
-.room-main > div {
-  min-width: 0;
-}
 
-.room-card button {
-  min-height: 30px;
-  padding: 0 12px;
-  font-size: 13px;
-  background: var(--blurple);
-  color: #fff;
-  border: 0;
-  flex: none;
-}
 
-.room-card button:hover:not(:disabled) {
-  background: var(--blurple-strong);
-}
 
 .room-name {
   font-weight: 700;
@@ -3547,8 +3480,6 @@ body.dm-open .dm-panel {
   white-space: nowrap;
 }
 
-.room-meta,
-.room-people,
 #currentRoomMeta,
 .message {
   color: var(--muted);
@@ -3556,11 +3487,6 @@ body.dm-open .dm-panel {
   line-height: 1.5;
 }
 
-.room-people {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* ─── 통화 헤더 ───────────────────────────── */
 
@@ -3623,21 +3549,7 @@ body.dm-open .dm-panel {
   flex: none;
 }
 
-.inline-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
 
-.inline-field select {
-  width: auto;
-  min-height: 34px;
-  padding-right: 26px;
-}
 
 /* ─── 미터 ────────────────────────────────── */
 
@@ -4585,10 +4497,6 @@ body.resizing-screen-stage * {
   overflow: auto;
 }
 
-.modal-section {
-  display: grid;
-  gap: 10px;
-}
 
 .modal-actions {
   display: flex;
@@ -4964,21 +4872,17 @@ audio,
     padding: 0 8px 8px;
   }
 
-  .call-head,
-  .section-head {
+  .call-head {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .create-room,
   .toggle-grid,
   .quality-grid {
     grid-template-columns: 1fr;
   }
 
-  .create-room button {
-    width: 100%;
-  }
+
 
   .call-dock {
     flex-direction: column;
@@ -5712,31 +5616,6 @@ audio,
 .room-group.collapsed .room-group-caret { transform: rotate(-90deg); }
 .room-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-group-count { margin-left: auto; margin-right: 0; font-size: 10px; opacity: 0.65; transition: margin-right 0.14s ease; }
-/* 옵시디언 파일탐색기 스타일(설정 토글, body.ui-obsidian-sidebar): 그룹·방을 카드가 아니라
-   들여쓰기+안내선만으로 구분되는 트리 행으로 표시. hover/active 배경은 각 행의 head 요소에 준다. */
-body.ui-obsidian-sidebar .room-group {
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  background: none;
-  border: 0;
-  padding: 0;
-}
-body.ui-obsidian-sidebar .room-group-head { min-height: 26px; padding: 0 2px; }
-body.ui-obsidian-sidebar .room-group-toggle {
-  gap: 6px;
-  border-radius: var(--radius-xs);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: normal;
-  text-transform: none;
-}
-body.ui-obsidian-sidebar .room-group-toggle:hover { background: var(--bg-elevated); }
-body.ui-obsidian-sidebar .room-group-caret { font-size: 10px; color: var(--muted); }
-body.ui-obsidian-sidebar .room-group-count { color: var(--muted); opacity: 0; transition: opacity 0.14s ease, margin-right 0.14s ease; }
-body.ui-obsidian-sidebar .room-group-head:hover .room-group-count,
-body.ui-obsidian-sidebar .room-group-head:focus-within .room-group-count { opacity: 0.65; }
 .room-group-action {
   position: absolute;
   right: 26px;
@@ -5776,7 +5655,6 @@ body.ui-obsidian-sidebar .room-group-head:focus-within .room-group-count { opaci
   padding-left: 6px;
   border-left: 1px solid var(--line);
 }
-body.ui-obsidian-sidebar .room-group > .room-group-rooms { margin-left: 6px; padding-left: 9px; }
 /* 위·아래 여백: 첫/마지막 항목이 그룹이어도 그 앞·뒤(최상위 맨 위/맨 끝)에 놓을 자리를 남긴다.
    목록이 길어 스크롤되면 아래 빈 공간이 없으므로 아래 여백이 '마지막 그룹 밖' 자리가 된다. */
 .room-tree-root { padding-top: 6px; padding-bottom: 16px; }
@@ -5803,7 +5681,6 @@ body.ui-obsidian-sidebar .room-group > .room-group-rooms { margin-left: 6px; pad
   pointer-events: none;
 }
 .room-group-empty { padding: 8px; color: var(--muted); font-size: 11px; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-xs); }
-body.ui-obsidian-sidebar .room-group-empty { padding: 3px 8px; border: 0; text-align: left; font-style: italic; opacity: 0.8; }
 /* 드래그 중 커서를 따라다니는 이름표("op → 📁 빈그룹") */
 .room-drag-ghost {
   position: fixed;
@@ -5837,7 +5714,6 @@ body.ui-obsidian-sidebar .room-group-empty { padding: 3px 8px; border: 0; text-a
   flex: none;
 }
 .room-item:hover { border-color: var(--line-strong); }
-body.ui-obsidian-sidebar .room-item { border-radius: 0; background: none; border: 0; overflow: visible; }
 .room-item.room-draggable { cursor: grab; }
 .room-item.room-draggable:active { cursor: grabbing; }
 .room-list.room-pointer-drag-active { user-select: none; cursor: grabbing; }
@@ -5846,7 +5722,6 @@ body.ui-obsidian-sidebar .room-item { border-radius: 0; background: none; border
   background: rgba(88, 101, 242, 0.16);
   border-color: rgba(88, 101, 242, 0.5);
 }
-body.ui-obsidian-sidebar .room-item.active { background: none; border-color: transparent; }
 /* 지금 접속해 있는 방: 왼쪽 얇은 초록선 + 작은 '여기' 칩으로 거슬리지 않게 표시.
    보는 방(파란 active)과 접속한 방(초록)을 구분한다. */
 .room-item.here .room-item-head::before {
@@ -5894,34 +5769,18 @@ body.ui-obsidian-sidebar .room-item.active { background: none; border-color: tra
 .room-item.active .room-item-head {
   color: var(--heading);
 }
-body.ui-obsidian-sidebar .room-item-head { min-height: 28px; border-radius: var(--radius-xs); font-size: 13px; }
-body.ui-obsidian-sidebar .room-item.active .room-item-head { background: rgba(88, 101, 242, 0.16); }
 .room-icon {
   width: 18px;
   text-align: center;
   flex: none;
   font-size: 13px;
 }
-body.ui-obsidian-sidebar .room-icon { width: 16px; font-size: 12px; opacity: 0.85; }
 .room-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-}
-.room-count {
-  flex: none;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--bg-elevated);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-grid;
-  place-items: center;
 }
 .room-muted {
   flex: none;
@@ -5953,7 +5812,6 @@ body.ui-obsidian-sidebar .room-icon { width: 16px; font-size: 12px; opacity: 0.8
   pointer-events: auto;
 }
 /* 오른쪽 뱃지(인원수/안읽음)가 있으면 ×와 겹치지 않게 hover 시 살짝 왼쪽으로 밀어준다. */
-.room-item-head:hover .room-count,
 .room-item-head:hover .room-unread,
 .room-item-head:hover .room-here:last-child {
   margin-right: 22px;
@@ -5962,37 +5820,7 @@ body.ui-obsidian-sidebar .room-icon { width: 16px; font-size: 12px; opacity: 0.8
   background: var(--danger);
   color: #fff;
 }
-.room-occupants {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 1px 8px 4px 30px;
-}
-.room-occupant {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--text);
-}
-.occupant-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--green);
-  flex: none;
-}
 /* 통화 접속이 아니라 '지금 이 방을 열람 중'인 사람은 빈 점으로 은은하게 구분한다. */
-.occupant-dot.viewing {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--muted);
-}
-.room-occupant.room-occupant-more {
-  color: var(--muted);
-  font-size: 11px;
-  padding-left: 14px;
-  cursor: default;
-}
 .room-add-button {
   margin-top: 0;
   background: var(--bg-base);
@@ -6002,13 +5830,6 @@ body.ui-obsidian-sidebar .room-icon { width: 16px; font-size: 12px; opacity: 0.8
   font-weight: 500;
   justify-content: flex-start;
   min-height: 32px;
-}
-body.ui-obsidian-sidebar .room-add-button {
-  background: transparent;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius-xs);
-  font-size: 12px;
-  min-height: 28px;
 }
 /* 방 목록 스크롤러 '밖'(.channel-panel 의 바닥)에 두는 고정 푸터.
    예전에는 .room-list 안에서 position:sticky 로 띄웠는데, .room-list 가
@@ -6287,7 +6108,6 @@ body.ui-obsidian-sidebar .room-add-button {
 .perms-body { flex: 1; min-height: 0; overflow-y: auto; }
 .perms-pane { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 
-.perms-row-add { display: flex; gap: 8px; }
 .perms-input {
   flex: 1;
   background: var(--bg-input);
@@ -7647,7 +7467,6 @@ body.ai-open .dm-panel { display: none !important; }
     opacity: 0.6;
     pointer-events: auto;
   }
-  .room-item-head:has(.room-del) .room-count,
   .room-item-head:has(.room-del) .room-unread,
   .room-item-head:has(.room-del) .room-here:last-child {
     margin-right: 22px;

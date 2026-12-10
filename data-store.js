@@ -1294,10 +1294,6 @@ function setUserPerm(channelId, userId, cap, value) {
   persistChannels();
   return { channel };
 }
-// 하위호환: 이모지 추가/삭제 둘 중 하나라도 가능한지(구 호출부용).
-function canManageEmoji(channelId, userId, isAdmin = false) {
-  return canAddEmoji(channelId, userId, isAdmin) || canRemoveEmoji(channelId, userId, isAdmin);
-}
 
 // 이모지 이름 정리: 소문자 영문/숫자/밑줄 2~32자. 앞뒤 콜론은 제거.
 function cleanEmojiName(value) {
@@ -2651,7 +2647,6 @@ module.exports = {
   canAccessRoom,
   canUseRoom,
   // 커스텀 이모지
-  canManageEmoji,
   canAddEmoji,
   canRemoveEmoji,
   canUseEmoji,
