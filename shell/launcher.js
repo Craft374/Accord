@@ -114,9 +114,14 @@ form.addEventListener("submit", async (event) => {
 
   try {
     if (window.voiceDesktop?.loadServer) {
-      const result = await window.voiceDesktop.loadServer(url);
+      // 카드가 먼저 빠지고 서버의 로그인 카드가 같은 자리로 올라온다. 실패하면 되돌린다.
+      document.body.classList.add("leaving");
+      const result = await window.voiceDesktop.loadServer(url, document.body.classList.contains("dark") ? "dark" : "light");
       // 성공 시엔 창이 서버 페이지로 넘어가므로 아래 코드는 실행되지 않는다.
-      if (!result?.ok) message.textContent = result?.error || "서버에 들어가지 못했습니다.";
+      if (!result?.ok) {
+        document.body.classList.remove("leaving");
+        message.textContent = result?.error || "서버에 들어가지 못했습니다.";
+      }
       return;
     }
     location.href = url;

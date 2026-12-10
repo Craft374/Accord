@@ -460,7 +460,7 @@ function setupNavigation() {
     return { ok: true };
   });
 
-  ipcMain.handle("load-voice-url", async (event, rawUrl) => {
+  ipcMain.handle("load-voice-url", async (event, rawUrl, look) => {
     // 서버 선택은 로컬 런처 화면만 할 수 있다(서버 페이지가 XSS 등으로 창을 다른 서버로 돌리는 것 차단).
     if (safeUrl(event.senderFrame?.url)?.protocol !== "file:") return { ok: false, error: "허용되지 않은 요청입니다." };
     const target = normalizeServerUrl(rawUrl);
@@ -479,7 +479,8 @@ function setupNavigation() {
     // 방금 확인 요청이 통과한 인증서. 페이지를 띄우기 전에 한 번만 읽어, 페이지가 뒤에 일으킨 연결로는 바뀌지 않게 한다.
     if (target.startsWith("https:")) serverCertFingerprint = readCertPins()[serverHost] || "";
     try {
-      await mainWindow.loadURL(target);
+      // 런처의 라이트/다크를 로그인 화면이 이어받도록 해시로 넘긴다(페이지가 읽고 바로 지운다).
+      await mainWindow.loadURL(look === "dark" || look === "light" ? `${target}#launcher=${look}` : target);
       return { ok: true };
     } catch (error) {
       // 로딩이 중간에 실패하면 런처로 되돌려 앱을 껐다 켜지 않아도 되게 한다.

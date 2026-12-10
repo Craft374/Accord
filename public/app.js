@@ -52,6 +52,27 @@ const ROOM_TYPE_META = {
   log: { icon: "📜", label: "전역 로그" },
   ai: { icon: "🤖", label: "AI방" },
 };
+// 선 아이콘(방 종류 · 통화 버튼). 방 종류 색은 CSS 의 .t-<종류> 가 --t 로 준다.
+// 함수 안에 표를 두어 init 경로에서 불려도 TDZ 가 없다.
+function uiIcon(name) {
+  const P = {
+    memo: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+    voice: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><path d="M17 8a5 5 0 0 1 0 8"/>',
+    chat: '<path d="M5 9h14M5 15h14M10 3 8 21M16 3l-2 18"/>',
+    draw: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    table: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/>',
+    log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    ai: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/>',
+    micoff: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="4" y1="20" x2="20" y2="4"/>',
+    spk: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><path d="M17 8a5 5 0 0 1 0 8"/><path d="M19.5 5.5a9 9 0 0 1 0 13"/>',
+    spkoff: '<polygon points="4 9 8 9 13 4 13 20 8 15 4 15"/><line x1="17" y1="9" x2="22" y2="14"/><line x1="22" y1="9" x2="17" y2="14"/>',
+    scr: '<rect x="3" y="4" width="18" height="13" rx="2"/><line x1="9" y1="21" x2="15" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+    end: '<path d="M3.5 9.5a16 16 0 0 1 17 0v3.2c0 .9-.7 1.6-1.6 1.6h-2.3c-.8 0-1.5-.6-1.6-1.4l-.2-1.4a12 12 0 0 0-5.6 0l-.2 1.4c-.1.8-.8 1.4-1.6 1.4H5.1c-.9 0-1.6-.7-1.6-1.6z"/>',
+  };
+  return `<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.voice}</svg>`;
+}
 const AI_DRAFT_THROTTLE = 180; // 입력 미리보기(draft) 전송 최소 간격(ms)
 const AI_DRAFT_TTL = 8000; // 남의 "입력 중" 표시가 갱신 없이 살아 있는 최대 시간(ms)
 const AI_PROVIDERS = { gemini: "Gemini", anthropic: "Claude", openai: "GPT" };
@@ -266,6 +287,7 @@ const dom = {
   quickSwitchButton: document.querySelector("#quickSwitchButton"),
   roomPeek: document.querySelector("#roomPeek"),
   mainHome: document.querySelector("#mainHome"),
+  topCrumb: document.querySelector("#topCrumb"),
   deafenButton: document.querySelector("#deafenButton"),
   callCapsule: document.querySelector("#callCapsule"),
   roomFilter: document.querySelector("#roomFilter"),
@@ -774,6 +796,7 @@ function bindEvents() {
     else if (act === "mute") toggleMute();
     else if (act === "deafen") toggleDeafen();
     else if (act === "leave") dom.leaveButton.click();
+    else if (act === "share") toggleScreenShare();
     else if (act === "watch") {
       const share = getActiveScreenShares().find((s) => s.id !== "local");
       showCallView();
@@ -1560,6 +1583,12 @@ function bindAuthLookEvents() {
     overlay.classList.toggle("auth-dark", dark);
     dom.authThemeToggle?.setAttribute("aria-checked", String(dark));
   };
+  // 데스크톱 런처에서 넘어왔으면 런처의 라이트/다크를 이어받는다(electron 이 #launcher=dark|light 를 붙인다).
+  const fromLauncher = /^#launcher=(dark|light)$/.exec(location.hash);
+  if (fromLauncher) {
+    localStorage.setItem("accordAuthTheme", fromLauncher[1]);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   const saved = localStorage.getItem("accordAuthTheme");
   setDark(saved ? saved === "dark" : !window.matchMedia?.("(prefers-color-scheme: light)").matches);
   // 처음 그릴 때는 빛이 위아래로 움직이지 않게 한 프레임 뒤에 전환을 켠다.
@@ -7966,7 +7995,9 @@ function reconcileCurrentChannel(preferId) {
     return;
   }
   if (!state.channels.some((c) => c.id === state.currentChannelId)) {
-    state.currentChannelId = state.channels[0].id;
+    // 앱을 켜면 맨 위 채널이 아니라 마지막으로 보던 채널을 연다.
+    const last = localStorage.getItem("accordLastChannel");
+    state.currentChannelId = state.channels.some((c) => c.id === last) ? last : state.channels[0].id;
   }
 }
 
@@ -8028,11 +8059,48 @@ function renderChannelHeader() {
   if (dom.channelName) dom.channelName.textContent = channel ? channel.name : "채널 없음";
   if (dom.channelMenuButton) dom.channelMenuButton.hidden = !channel;
   if (dom.channelEmpty) dom.channelEmpty.hidden = Boolean(channel);
+  if (channel) localStorage.setItem("accordLastChannel", channel.id);
+}
+
+// 지금 가운데에 보이는 방(없으면 홈). 통화방은 다른 방도 홈도 안 열었을 때만 보인다.
+function viewedRoomId() {
+  const b = document.body.classList;
+  if (b.contains("chat-open") && !b.contains("chat-side")) return state.activeChat?.roomId || "";
+  if (b.contains("memo-open")) return state.memo?.roomId || "";
+  if (b.contains("draw-open")) return state.draw?.roomId || "";
+  if (b.contains("table-open")) return state.table?.roomId || "";
+  if (b.contains("log-open")) return state.activeLog?.roomId || "";
+  if (b.contains("ai-open")) return state.ai?.roomId || "";
+  if (b.contains("in-call") && !b.contains("home-open")) return state.currentRoom?.id || "";
+  return "";
+}
+// 위 막대: "채널 / 방" (방을 안 열었으면 채널 이름만)
+function renderTopCrumb() {
+  if (!dom.topCrumb) return;
+  const channel = currentChannel();
+  const roomId = viewedRoomId();
+  const room = roomId ? findRoomInChannels(roomId)?.room : null;
+  dom.topCrumb.innerHTML = "";
+  dom.topCrumb.append(el("b", "", channel?.name || "Accord"));
+  if (room) dom.topCrumb.append(el("span", "top-crumb-sep", "/"), el("span", "", room.name));
+}
+// 홈으로: 열어 둔 방을 닫는다. 통화 중이면 통화는 그대로 두고 캡슐로 넘긴다.
+function goHome() {
+  closeChatView();
+  closeMemoView();
+  closeDrawView();
+  closeTableView();
+  closeLogView();
+  closeAiView();
+  document.body.classList.toggle("home-open", Boolean(state.currentRoom));
+  renderRooms();
+  renderCallCapsule();
 }
 
 function renderRooms() {
   if (!dom.roomList) return;
   renderHome();
+  renderTopCrumb();
   // 드래그 중에 접속자·안읽음 갱신으로 목록을 새로 그리면 잡고 있던 요소가 바뀌어
   // 드롭이 사라지거나 같은 방이 두 번 직렬화된다. 드래그가 끝난 뒤 한 번 그린다.
   if (state.roomDragHeld) { state.roomRenderPending = true; return; }
@@ -8046,6 +8114,12 @@ function renderRooms() {
 
   // 미리보기 배너(대표가 특정 역할/유저 관점을 확인 중)
   if (rolePreview.active) dom.roomList.append(buildPreviewBanner(channel));
+
+  const home = el("button", `room-home-row${viewedRoomId() ? "" : " active"}`);
+  home.type = "button";
+  home.dataset.goHome = "1";
+  home.innerHTML = `${uiIcon("home")}<span>홈</span>`;
+  dom.roomList.append(home);
 
   const layout = visibleRoomLayout(channel, normalizedRoomLayout(channel), owner);
   dom.roomList.append(buildRoomTree(channel, layout, owner, "", true));
@@ -8111,6 +8185,21 @@ function bindQuickSwitchEvents() {
     }, 550);
   });
   dom.roomList?.addEventListener("pointerleave", hideRoomPeek);
+  dom.roomList?.addEventListener("click", (event) => { if (event.target?.closest?.("[data-go-home]")) goHome(); });
+  // 메모 편집기에서 [[이름]] 을 누르면(memo-editor 가 accord-wikilink 를 보낸다) 같은 이름의 메모를 연다. 없으면 만든다.
+  document.addEventListener("accord-wikilink", (event) => {
+    const name = String(event.detail?.name || "").trim();
+    const channel = currentChannel();
+    if (!name || !channel) return;
+    const lower = name.toLowerCase();
+    const visible = channel.rooms.filter((r) => canSeeRoom(channel, r));
+    const room = visible.find((r) => r.type === "memo" && r.name === name)
+      || visible.find((r) => r.type === "memo" && r.name.toLowerCase() === lower)
+      || visible.find((r) => r.name.toLowerCase() === lower);
+    if (room) openRoom(room.id, room.type);
+    else if (canManageRooms(channel)) createMemoNamed(channel, name);
+    else setMessage(`“${name}” 메모가 없습니다.`);
+  });
   dom.roomList?.addEventListener("pointerdown", hideRoomPeek);
   dom.roomList?.addEventListener("pointerout", (event) => {
     if (state.peekHead && !state.peekHead.contains(event.relatedTarget)) hideRoomPeek();
@@ -8137,7 +8226,15 @@ function requestMemoSearch(q, roomId = "") {
   sendSocket({ type: "memo:search", reqId: state.qs.reqId, channelId: channel.id, q, roomId });
 }
 function handleMemoSearchResult(message) {
-  if (message.roomId) { showRoomPeek(message.roomId, message.results?.[0]?.snippet || ""); return; }
+  if (message.roomId) {
+    if (message.roomId === state.homePeekWant) {
+      state.homePeekWant = "";
+      state.homePreview[message.roomId] = { text: message.results?.[0]?.snippet || "", at: Date.now() };
+      renderHome();
+    }
+    showRoomPeek(message.roomId, message.results?.[0]?.snippet || "");
+    return;
+  }
   if (message.reqId === state.memoSide?.reqId) { state.memoSide.links = message.results || []; renderMemoSide(); return; }
   if (dom.quickSwitch.hidden || message.q !== dom.quickSwitchInput.value.trim()) return;
   state.qs.results = message.results || [];
@@ -8155,16 +8252,16 @@ function renderQuickSwitch() {
     ? visible.filter((r) => r.name.toLowerCase().includes(lower))
     : visible.slice().sort((a, b) => (recent.indexOf(a.id) + 1 || 999) - (recent.indexOf(b.id) + 1 || 999));
   const nameIds = new Set(byName.map((r) => r.id));
-  const icon = (room) => escapeHtml((ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice).icon);
+  const icon = (room) => `<span class="qs-ico t-${room.type}">${uiIcon(room.type)}</span>`;
   const mark = (text) => {
     const at = q ? text.toLowerCase().indexOf(lower) : -1;
     if (at < 0) return escapeHtml(text);
     return `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + q.length))}</mark>${escapeHtml(text.slice(at + q.length))}`;
   };
-  let html = byName.slice(0, 12).map((r) => `<button type="button" class="qs-row" data-qs-room="${r.id}"><span class="qs-ico">${icon(r)}</span><span class="qs-name">${mark(r.name)}</span></button>`).join("");
+  let html = byName.slice(0, 12).map((r) => `<button type="button" class="qs-row" data-qs-room="${r.id}">${icon(r)}<span class="qs-name">${mark(r.name)}</span></button>`).join("");
   const content = state.qs.results.filter((hit) => !nameIds.has(hit.roomId) || q.length >= 2).map((hit) => {
     const room = visible.find((r) => r.id === hit.roomId);
-    return room ? `<button type="button" class="qs-row" data-qs-room="${room.id}"><span class="qs-ico">${icon(room)}</span><span class="qs-name">${escapeHtml(room.name)}</span><span class="qs-snip">${mark(hit.snippet.trim())}</span></button>` : "";
+    return room ? `<button type="button" class="qs-row" data-qs-room="${room.id}">${icon(room)}<span class="qs-name">${escapeHtml(room.name)}</span><span class="qs-snip">${mark(hit.snippet.trim())}</span></button>` : "";
   }).join("");
   if (content) html += `<div class="qs-k">메모 내용</div>${content}`;
   if (q && canManageRooms(channel) && !byName.some((r) => r.name === q)) {
@@ -8322,27 +8419,62 @@ function renderHome() {
   }
   const rooms = new Map(channel.rooms.filter((r) => canSeeRoom(channel, r)).map((r) => [r.id, r]));
   const me = state.auth.user?.id || "";
-  const card = (title, body, extra = "") => `<div class="home-card${extra}"><div class="home-card-k">${title}</div>${body}</div>`;
-  const row = (room, text, meta) => `<button type="button" class="home-row" data-home-open="${room.id}"><span class="home-row-ico">${escapeHtml((ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice).icon)}</span><span class="home-row-tx">${text}</span><span class="home-row-m">${meta}</span></button>`;
+  const member = (userId, name) => channel.members?.find((m) => m.id === userId) || { displayName: name };
+  const faces = (people) => `<span class="home-faces">${people.slice(0, 5).map((p) => `<span class="home-face" data-face-user="${escapeHtml(p.userId || "")}" data-face-name="${escapeHtml(p.name || "")}"></span>`).join("")}</span>`;
+  const row = (room, text, meta, attr = `data-home-open="${room.id}"`) => `<button type="button" class="home-row t-${room.type}" ${attr}><span class="home-row-ico">${uiIcon(room.type)}</span><span class="home-row-tx">${text}</span><span class="home-row-m">${meta}</span></button>`;
 
-  const recent = readRecentMemos().filter((r) => rooms.has(r.id)).slice(0, 6);
-  const recentBody = recent.length
-    ? recent.map((r) => row(rooms.get(r.id), `<b>${escapeHtml(rooms.get(r.id).name)}</b>`, agoText(r.at))).join("")
-    : '<p class="home-empty">아직 연 메모가 없습니다. 메모를 열면 여기 쌓입니다.</p>';
+  // 왼쪽 큰 칸: 최근 연 메모 탭 + 고른 메모 앞부분 미리보기. 내용은 서버에 앞부분만 물어 잠깐 기억한다.
+  const recent = readRecentMemos().filter((r) => rooms.has(r.id)).slice(0, 4);
+  state.homeSel ||= {};
+  state.homePreview ||= {};
+  const selId = recent.some((r) => r.id === state.homeSel[channel.id]) ? state.homeSel[channel.id] : recent[0]?.id;
+  let desk;
+  if (!selId) {
+    desk = '<div class="home-card home-desk"><p class="home-empty">아직 연 메모가 없습니다. 메모를 열면 여기서 이어서 쓸 수 있습니다.</p></div>';
+  } else {
+    const sel = rooms.get(selId);
+    const cached = state.homePreview[selId];
+    // 서버가 횟수 제한으로 버릴 수 있으니 3초가 지나면 다시 묻는다.
+    if ((!cached || Date.now() - cached.at > 60000) && (state.homePeekWant !== selId || Date.now() - state.homePeekAt > 3000)) {
+      state.homePeekWant = selId;
+      state.homePeekAt = Date.now();
+      requestMemoSearch("", selId);
+    }
+    const text = cached?.text ?? "";
+    const todo = (text.match(/^\s*[-*] \[[ xX]\]/gm) || []).length;
+    const done = (text.match(/^\s*[-*] \[[xX]\]/gm) || []).length;
+    const at = recent.find((r) => r.id === selId)?.at;
+    desk = `<div class="home-card home-desk">
+      <div class="home-dtabs">${recent.map((r) => `<button type="button" class="home-dtab t-memo${r.id === selId ? " on" : ""}" data-home-tab="${r.id}">${uiIcon("memo")}<span>${escapeHtml(rooms.get(r.id).name)}</span></button>`).join("")}</div>
+      <div class="home-pv" data-home-open="${selId}"><h3>${escapeHtml(sel.name)}</h3><div class="home-pv-meta">${at ? `${agoText(at)} 열어 봄` : ""}</div><div class="home-pv-md markdown-body">${cached ? (text.trim() ? renderMarkdown(text) : '<p class="home-empty">빈 메모입니다.</p>') : '<p class="home-empty">불러오는 중…</p>'}</div></div>
+      <div class="home-dk-foot">${todo && text.length < 600 ? `<span class="home-prog"><i style="--w:${Math.round((done / todo) * 100)}%"></i>할 일 ${todo}개 중 ${done}개 완료</span>` : "<span></span>"}<button type="button" class="home-go" data-home-open="${selId}">이어서 쓰기</button></div>
+    </div>`;
+  }
 
-  // 통화 중이면 홈 대신 통화 화면이 보이므로 여기선 남의 통화만 보인다.
-  const live = [...rooms.values()].filter((r) => r.type === "voice" && (state.presence[r.id] || []).length);
-  const callBody = live.map((r) => row(r, `<b>${escapeHtml(r.name)}</b> ${escapeHtml(state.presence[r.id].map((p) => p.name).join(", "))}`, "참가")).join("")
-    || '<p class="home-empty">지금 통화 중인 방이 없습니다.</p>';
+  // 통화 칸: 내가 통화 중 / 남이 통화 중 / 아무도 없음
+  const voices = [...rooms.values()].filter((r) => r.type === "voice");
+  const live = voices.filter((r) => (state.presence[r.id] || []).length && r.id !== state.currentRoom?.id);
+  let callCard;
+  if (state.currentRoom?.channelId === channel.id) {
+    const r = state.currentRoom;
+    const people = state.presence[r.id] || [];
+    callCard = `<div class="home-card live"><div class="home-card-k live-k">통화 중 — 나도 들어가 있음</div><div class="home-callrow"><div><h4>${escapeHtml(r.name)}</h4><small>${escapeHtml(callCapsuleTime())} · ${people.length}명</small></div>${faces(people)}<button type="button" class="home-join" data-home-call="1">통화 화면</button></div></div>`;
+  } else if (live.length) {
+    const r = live[0];
+    const people = state.presence[r.id];
+    callCard = `<div class="home-card live"><div class="home-card-k live-k">지금 통화 중</div><div class="home-callrow"><div><h4>${escapeHtml(r.name)}</h4><small>${escapeHtml(people.map((p) => p.name).join(", "))}</small></div>${faces(people)}<button type="button" class="home-join solid" data-home-open="${r.id}">참가</button></div>${live.slice(1).map((x) => row(x, `<b>${escapeHtml(x.name)}</b> ${escapeHtml(state.presence[x.id].map((p) => p.name).join(", "))}`, "참가")).join("")}</div>`;
+  } else {
+    callCard = `<div class="home-card"><div class="home-card-k t-voice">${uiIcon("voice")}통화</div><div class="home-callrow"><span class="home-empty">지금 통화 중인 방이 없습니다.</span>${voices[0] ? `<button type="button" class="home-join" data-home-open="${voices[0].id}">${escapeHtml(voices[0].name)}에서 시작</button>` : ""}</div></div>`;
+  }
 
   const unread = [...rooms.values()].filter((r) => state.chatUnread[r.id]);
-  const unreadBody = unread.map((r) => row(r, `<b>${escapeHtml(r.name)}</b>`, `${state.chatMentions[r.id] ? "@ · " : ""}${state.chatUnread[r.id]}개`)).join("")
+  const unreadBody = unread.map((r) => row(r, `<b>${escapeHtml(r.name)}</b>`, `<span class="home-n2">${state.chatMentions[r.id] ? "@" : state.chatUnread[r.id]}</span>`)).join("")
     || '<p class="home-empty">다 읽었습니다.</p>';
 
   const viewing = [];
   for (const r of rooms.values()) {
     if (r.type === "voice") continue;
-    for (const p of state.presence[r.id] || []) if (p.userId !== me) viewing.push(row(r, `<b>${escapeHtml(p.name)}</b> · ${escapeHtml(r.name)} 보는 중`, "같이 보기"));
+    for (const p of state.presence[r.id] || []) if (p.userId !== me) viewing.push(`<button type="button" class="home-row" data-home-open="${r.id}">${faces([p])}<span class="home-row-tx"><b>${escapeHtml(p.name)}</b> · ${escapeHtml(r.name)} 보는 중</span><span class="home-row-m">같이 보기</span></button>`);
   }
 
   const online = new Set(state.online || []);
@@ -8350,14 +8482,15 @@ function renderHome() {
   home.innerHTML = `<div class="home">
     <div class="home-top"><h2>${escapeHtml(channel.name)}</h2><span>온라인 ${onlineCount}명 · 방 ${rooms.size}개</span></div>
     <div class="home-grid">
-      ${card("이어서 쓰기", recentBody, " home-recent")}
+      ${desk}
       <div class="home-side">
-        ${card("통화", callBody, live.length ? " live" : "")}
-        ${card(`안 읽은 메시지${unread.length ? ` <em>${unread.reduce((n, r) => n + state.chatUnread[r.id], 0)}개</em>` : ""}`, unreadBody)}
-        ${viewing.length ? card("다른 사람이 보는 곳", viewing.slice(0, 6).join("")) : ""}
+        ${callCard}
+        <div class="home-card"><div class="home-card-k t-chat">${uiIcon("chat")}안 읽은 메시지${unread.length ? `<em>${unread.reduce((n, r) => n + state.chatUnread[r.id], 0)}개</em>` : ""}</div>${unreadBody}</div>
+        ${viewing.length ? `<div class="home-card"><div class="home-card-k">다른 사람이 보는 곳</div>${viewing.slice(0, 6).join("")}</div>` : ""}
       </div>
     </div>
   </div>`;
+  home.querySelectorAll(".home-face").forEach((f) => { f.title = f.dataset.faceName; setAvatar(f, member(f.dataset.faceUser, f.dataset.faceName)); });
 }
 // 방 이름 거르기: 그려 둔 목록에서 안 맞는 방을 숨기고, 맞는 방이 든 그룹은 펼쳐 보인다(접힘 상태는 안 바꾼다).
 function applyRoomFilter() {
@@ -8583,7 +8716,7 @@ function buildRoomGroup(channel, group, children, owner) {
 function buildRoomItem(channel, room, owner) {
   const meta = ROOM_TYPE_META[room.type] || ROOM_TYPE_META.voice;
   const item = document.createElement("div");
-  item.className = "room-item room-tree-node";
+  item.className = `room-item room-tree-node t-${room.type}`;
   item.dataset.roomNodeKind = "room";
   item.dataset.roomNodeId = room.id;
   if (owner) item.classList.add("room-draggable");
@@ -8600,7 +8733,8 @@ function buildRoomItem(channel, room, owner) {
   head.dataset.roomType = room.type;
   const icon = document.createElement("span");
   icon.className = "room-icon";
-  icon.textContent = meta.icon;
+  icon.innerHTML = uiIcon(room.type);
+  icon.title = meta.label;
   const name = document.createElement("span");
   name.className = "room-name";
   name.textContent = room.name;
@@ -8620,12 +8754,18 @@ function buildRoomItem(channel, room, owner) {
 
   // 통화방뿐 아니라 채팅·메모·그림판·로그방을 지금 보고 있는 사람도 방 옆에 표시해
   // 다른 사람이 어디에 있는지 알 수 있게 한다.
+  // 들어와 있는 사람은 이름 줄 대신 작은 얼굴로 보인다(통화방 = 통화 중, 그 외 = 보는 중).
   const occupants = state.presence[room.id] || [];
   if (occupants.length) {
-    const count = document.createElement("span");
-    count.className = "room-count";
-    count.textContent = occupants.length > 99 ? "99+" : String(occupants.length);
-    head.append(count);
+    const faces = el("span", "room-faces");
+    faces.title = `${occupants.map((o) => o.name).join(", ")} ${room.type === "voice" ? "통화 중" : "보는 중"}`;
+    for (const occ of occupants.slice(0, 4)) {
+      const face = el("span", "room-face");
+      setAvatar(face, channel.members?.find((m) => m.id === occ.userId) || { displayName: occ.name });
+      faces.append(face);
+    }
+    if (occupants.length > 4) faces.append(el("span", "room-faces-more", `+${occupants.length - 4}`));
+    head.append(faces);
   }
   if (isRoomMuted(room.id)) {
     const mute = document.createElement("span");
@@ -8653,29 +8793,6 @@ function buildRoomItem(channel, room, owner) {
     head.append(del);
   }
   item.append(head);
-
-  if (occupants.length) {
-    const occList = document.createElement("div");
-    occList.className = "room-occupants";
-    const OCC_MAX = 8; // 사람이 아주 많은 방은 앞 몇 명만 이름을 보이고 나머지는 "+N명 더"로 요약
-    for (const occ of occupants.slice(0, OCC_MAX)) {
-      const row = document.createElement("div");
-      row.className = "room-occupant";
-      const dot = document.createElement("span");
-      // 통화방 = 실제 통화 접속(꽉 찬 초록점), 그 외 = 지금 열람 중(빈 점)으로 구분
-      dot.className = "occupant-dot" + (room.type === "voice" ? "" : " viewing");
-      row.append(dot, document.createTextNode(occ.name));
-      occList.append(row);
-    }
-    if (occupants.length > OCC_MAX) {
-      const more = document.createElement("div");
-      more.className = "room-occupant room-occupant-more";
-      more.textContent = `+${occupants.length - OCC_MAX}명 더`;
-      more.title = occupants.slice(OCC_MAX).map((o) => o.name).join(", ");
-      occList.append(more);
-    }
-    item.append(occList);
-  }
   return item;
 }
 
@@ -9974,6 +10091,9 @@ function bindRoomDragEvents() {
   });
   dom.chatSideClose?.addEventListener("click", closeChatView);
   dom.mainHome?.addEventListener("click", (event) => {
+    const tab = event.target?.closest?.("[data-home-tab]");
+    if (tab) { state.homeSel[state.currentChannelId] = tab.dataset.homeTab; renderHome(); return; }
+    if (event.target?.closest?.("[data-home-call]")) { showCallView(); return; }
     const target = event.target?.closest?.("[data-home-open]");
     if (!target) return;
     const room = currentChannel()?.rooms.find((r) => r.id === target.dataset.homeOpen);
@@ -10341,6 +10461,7 @@ function selectChannel(channelId) {
 }
 
 function openRoom(roomId, roomType) {
+  document.body.classList.remove("home-open");
   dom.layout?.classList.remove("mobile-rooms-open");
   dom.toggleRoomsButton?.setAttribute("aria-pressed", "false");
   if (roomType === "voice") {
@@ -19568,6 +19689,7 @@ function cssEscape(value) {
 function updateControls() {
   const inRoom = Boolean(state.currentRoom);
   document.body.classList.toggle("in-call", inRoom);
+  if (!inRoom) document.body.classList.remove("home-open");
   const canShareSystem = isDirectSystemAudioSupported() || isVirtualSystemAudioSupported();
   const canSendScreen = isScreenShareSendSupported();
   // 통화방 권한(발언·소리공유·화면공유). 대표/관리자는 항상 전권.
@@ -19658,9 +19780,10 @@ function renderCallCapsule() {
     <button class="call-capsule-faces" type="button" data-cap="call" title="통화 화면으로"></button>
     ${share && !watching ? '<button class="call-capsule-share" type="button" data-cap="watch"></button>' : ""}
     <span class="call-capsule-sep"></span>
-    <button class="call-capsule-btn${state.muted ? " off" : ""}" type="button" data-cap="mute" title="마이크 (Ctrl+Shift+M)">${state.muted ? "마이크 꺼짐" : "마이크"}</button>
-    <button class="call-capsule-btn${state.deafened ? " off" : ""}" type="button" data-cap="deafen" title="소리 끄기">${state.deafened ? "소리 꺼짐" : "소리"}</button>
-    <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">나가기</button>`;
+    <button class="call-capsule-btn${state.muted ? " off" : ""}" type="button" data-cap="mute" title="${state.muted ? "마이크 켜기" : "마이크 끄기"} (Ctrl+Shift+M)">${uiIcon(state.muted ? "micoff" : "mic")}</button>
+    <button class="call-capsule-btn${state.deafened ? " off" : ""}" type="button" data-cap="deafen" title="${state.deafened ? "소리 켜기" : "소리 끄기"}">${uiIcon(state.deafened ? "spkoff" : "spk")}</button>
+    <button class="call-capsule-btn${state.screenSharing ? " on" : ""}" type="button" data-cap="share" title="${state.screenSharing ? "화면 공유 끄기" : "내 화면 공유"}">${uiIcon("scr")}</button>
+    <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">${uiIcon("end")}</button>`;
   cap.querySelector(".call-capsule-info b").textContent = label;
   cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
   if (share && !watching) cap.querySelector(".call-capsule-share").textContent = `${share.name} 화면 공유 · 보기`;
@@ -19674,6 +19797,22 @@ function renderCallCapsule() {
     faces.append(face);
   }
   if (people.length > 5) faces.append(el("span", "call-capsule-more", `+${people.length - 5}`));
+  placeCallCapsule();
+}
+// 캡슐은 .layout 안에서 지금 보이는 가운데 칸(채팅 · 메모 · 그림판 …)의 아래 가운데에 뜬다.
+// 칸 크기는 창 · 옆 칸 접기 · 옆 채팅으로 바뀌므로 칸들을 지켜보다 다시 맞춘다.
+function placeCallCapsule() {
+  const CAPSULE_PANELS = ".main-empty, .chat-panel, .memo-panel, .draw-panel, .table-panel, .log-panel, .ai-panel, .dm-panel";
+  const cap = dom.callCapsule;
+  if (!cap) return;
+  if (!state.capsuleObserver && window.ResizeObserver) {
+    state.capsuleObserver = new ResizeObserver(() => placeCallCapsule());
+    document.querySelectorAll(CAPSULE_PANELS).forEach((p) => state.capsuleObserver.observe(p));
+  }
+  const panel = [...document.querySelectorAll(CAPSULE_PANELS)]
+    .filter((p) => p.offsetWidth > 0)
+    .sort((a, b) => a.offsetLeft - b.offsetLeft)[0];
+  if (panel) cap.style.setProperty("--cap-x", `${panel.offsetLeft + panel.offsetWidth / 2}px`);
 }
 function callCapsuleTime() {
   const r = state.currentRoom;
