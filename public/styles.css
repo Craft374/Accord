@@ -7832,11 +7832,15 @@ body.ai-open .dm-panel { display: none !important; }
 /* ─── 통화 캡슐 (통화 중 다른 방을 볼 때) ───── */
 .call-capsule {
   display: none;
-  /* .layout 안에서 지금 보이는 가운데 칸의 아래 가운데(--cap-x 는 placeCallCapsule 이 넣는다) */
+  /* .layout 안에서 지금 보이는 가운데 칸의 고른 자리(--cap-x 가운데 x · --cap-y 위 y 는 placeCallCapsule 이 넣는다) */
   position: absolute;
   left: var(--cap-x, 50%);
-  bottom: 14px;
+  top: var(--cap-y, calc(100% - 64px));
   transform: translateX(-50%);
+  transition: left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
   z-index: 30;
   align-items: center;
   gap: 6px;
@@ -7983,10 +7987,17 @@ body.chat-side #chatFocusButton { display: none !important; }
 .call-ring button { min-height: 32px; padding: 0 14px; }
 /* 캡슐이 떠 있을 땐 아래 입력창 · 마지막 줄이 캡슐 위로 오게 띄운다 */
 /* 채팅·DM 에선 캡슐이 제목 밑에 뜨므로(placeCallCapsule) 첫 메시지가 가리지 않게 위를 비운다 */
-.call-capsule.cap-top { top: var(--cap-top, 70px); bottom: auto; }
-body.in-call.chat-open:not(.chat-side) .chat-scroll,
-body.in-call.dm-open .dm-messages { padding-top: 64px; }
-body.in-call.memo-open .memo-panel .cm-content { padding-bottom: 90px !important; }
+/* 끄는 중엔 손을 그대로 따라오고, 놓으면 붙는 자리로 미끄러진다 */
+.call-capsule.dragging { transition: none; cursor: grabbing; box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55); }
+/* 캡슐이 아래면 마지막 줄이, 위면 첫 줄이 가리지 않게 그만큼 비운다(body.capsule-top 은 placeCallCapsule) */
+body.in-call:not(.capsule-top).chat-open:not(.chat-side) .chat-scroll,
+body.in-call:not(.capsule-top).dm-open .dm-messages,
+body.in-call:not(.capsule-top).ai-open .ai-scroll { padding-bottom: 64px; }
+body.in-call.capsule-top.chat-open:not(.chat-side) .chat-scroll,
+body.in-call.capsule-top.dm-open .dm-messages,
+body.in-call.capsule-top.ai-open .ai-scroll { padding-top: 64px; }
+body.in-call:not(.capsule-top).memo-open .memo-panel .cm-content { padding-bottom: 90px !important; }
+body.in-call.capsule-top.memo-open .memo-panel .cm-content { padding-top: 64px !important; }
 @media (max-width: 580px) {
   .call-capsule { max-width: calc(100vw - 16px); overflow-x: auto; }
   .call-capsule-faces { display: none; }

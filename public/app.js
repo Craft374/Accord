@@ -781,7 +781,9 @@ function bindEvents() {
   });
   dom.muteButton.addEventListener("click", toggleMute);
   dom.deafenButton?.addEventListener("click", toggleDeafen);
+  dom.callCapsule?.addEventListener("pointerdown", startCapsuleDrag);
   dom.callCapsule?.addEventListener("click", (event) => {
+    if (dom.callCapsule.dataset.dragged) return; // 끌어 옮기고 놓은 것 — 버튼 누름이 아니다
     const act = event.target?.closest?.("[data-cap]")?.dataset.cap;
     if (act === "call") showCallView();
     else if (act === "mute") toggleMute();
@@ -8270,7 +8272,9 @@ function renderHome() {
     const sel = rooms.get(selId);
     const cached = state.homePreview[selId];
     // 서버가 횟수 제한으로 버릴 수 있으니 3초가 지나면 다시 묻는다.
-    if ((!cached || Date.now() - cached.at > 60000) && (state.homePeekWant !== selId || Date.now() - state.homePeekAt > 3000)) {
+    // 옛 미리보기는 새 내용이 올 때까지 그대로 보여 준다(깜빡임 없이 바뀜).
+    const stale = !cached || cached.at < (state.homeStaleAt || 0) || Date.now() - cached.at > 60000;
+    if (stale && (state.homePeekWant !== selId || Date.now() - state.homePeekAt > 3000)) {
       state.homePeekWant = selId;
       state.homePeekAt = Date.now();
       requestMemoSearch("", selId);
@@ -13741,6 +13745,7 @@ function openMemoRoom(roomId, { background = false } = {}) {
 }
 
 function closeMemoView() {
+  state.homeStaleAt = Date.now(); // 방금까지 고친 메모라 홈 미리보기를 다시 받아야 한다
   if (!memoPanes.some((pane) => pane.session)) return;
   for (const m of memoSessions()) {
     clearMemoCursors(m);
@@ -19655,27 +19660,86 @@ function renderCallCapsule() {
 }
 // 캡슐은 .layout 안에서 지금 보이는 가운데 칸(채팅 · 메모 · 그림판 …)의 아래 가운데에 뜬다.
 // 칸 크기는 창 · 옆 칸 접기 · 옆 채팅으로 바뀌므로 칸들을 지켜보다 다시 맞춘다.
-function placeCallCapsule() {
-  const CAPSULE_PANELS = ".main-empty, .chat-panel, .memo-panel, .draw-panel, .table-panel, .log-panel, .ai-panel, .dm-panel";
-  const cap = dom.callCapsule;
-  if (!cap) return;
-  if (!state.capsuleObserver && window.ResizeObserver) {
-    state.capsuleObserver = new ResizeObserver(() => placeCallCapsule());
-    document.querySelectorAll(CAPSULE_PANELS).forEach((p) => state.capsuleObserver.observe(p));
-  }
-  const panel = [...document.querySelectorAll(CAPSULE_PANELS)]
+// 캡슐이 붙는 칸: 지금 보이는 가운데 칸 중 가장 왼쪽(메모 옆 채팅이면 메모).
+function capsulePanel() {
+  return [...document.querySelectorAll(".main-empty, .chat-panel, .memo-panel, .draw-panel, .table-panel, .log-panel, .ai-panel, .dm-panel")]
     .filter((p) => p.offsetWidth > 0)
     .sort((a, b) => a.offsetLeft - b.offsetLeft)[0];
-  if (!panel) return;
-  cap.style.setProperty("--cap-x", `${panel.offsetLeft + panel.offsetWidth / 2}px`);
-  // 채팅·DM 은 아래가 입력칸이라 캡슐을 제목 줄 바로 밑에 띄운다(.layout 기준 CSS px — body zoom 때문에 rect 대신 offset 합).
-  const head = panel.matches(".chat-panel, .dm-panel") && panel.querySelector(".chat-head, .dm-conv-head:not([hidden])");
-  cap.classList.toggle("cap-top", Boolean(head));
-  if (head) {
-    let y = head.offsetHeight + 10;
-    for (let n = head; n && n !== dom.layout; n = n.offsetParent) y += n.offsetTop;
-    cap.style.setProperty("--cap-top", `${y}px`);
+}
+// .layout 기준 세로 위치(CSS px). .app 의 zoom 때문에 rect 대신 offset 을 더한다.
+function layoutTop(el) {
+  let y = 0;
+  for (let n = el; n && n !== dom.layout; n = n.offsetParent) y += n.offsetTop;
+  return y;
+}
+// 캡슐 자리: 칸의 위/아래(t·b) × 왼·가운데·오른(l·c·r). 기본은 아래 가운데 = 입력칸 바로 위. 끌어서 바꾸면 기억한다.
+function placeCallCapsule() {
+  const cap = dom.callCapsule;
+  if (!cap || cap.classList.contains("dragging")) return;
+  if (!state.capsuleObserver && window.ResizeObserver) {
+    state.capsuleObserver = new ResizeObserver(() => placeCallCapsule());
+    document.querySelectorAll(".main-empty, .chat-panel, .memo-panel, .draw-panel, .table-panel, .log-panel, .ai-panel, .dm-panel").forEach((p) => state.capsuleObserver.observe(p));
   }
+  const panel = capsulePanel();
+  if (!panel) return;
+  const [v, h] = /^[tb][lcr]$/.test(localStorage.getItem("accordCapsuleAnchor") || "") ? localStorage.getItem("accordCapsuleAnchor") : "bc";
+  const pad = 12;
+  const half = cap.offsetWidth / 2;
+  const x = h === "l" ? panel.offsetLeft + pad + half
+    : h === "r" ? panel.offsetLeft + panel.offsetWidth - pad - half
+    : panel.offsetLeft + panel.offsetWidth / 2;
+  let y;
+  if (v === "t") {
+    // 제목 줄(메모는 그 밑 탭 줄까지) 바로 밑.
+    const head = [...panel.querySelectorAll(":scope > header, :scope > .memo-tabs, .dm-conv-head:not([hidden])")].filter((el) => el.offsetHeight > 0).at(-1);
+    y = (head ? layoutTop(head) + head.offsetHeight : layoutTop(panel)) + 10;
+  } else {
+    // 입력칸이 있는 칸(채팅·DM·AI)은 입력칸 바로 위, 없으면 칸 바닥.
+    const composer = panel.querySelector(".chat-composer, .ai-composer, .dm-composer:not([hidden])");
+    y = (composer ? layoutTop(composer) : layoutTop(panel) + panel.offsetHeight) - cap.offsetHeight - 10;
+  }
+  cap.style.setProperty("--cap-x", `${Math.round(x)}px`);
+  cap.style.setProperty("--cap-y", `${Math.round(y)}px`);
+  document.body.classList.toggle("capsule-top", v === "t");
+}
+// 캡슐을 끌어 옮기고, 놓으면 가장 가까운 자리(위/아래 × 왼·가운데·오른)로 붙는다.
+function startCapsuleDrag(event) {
+  const cap = dom.callCapsule;
+  if (event.button !== 0 || !cap) return;
+  const scale = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
+  const sx = event.clientX, sy = event.clientY;
+  const x0 = cap.offsetLeft, y0 = cap.offsetTop; // left 가 가운데 x(translateX(-50%)는 offset 에 안 잡힘)
+  let dragging = false;
+  const move = (e) => {
+    const dx = (e.clientX - sx) / scale, dy = (e.clientY - sy) / scale;
+    if (!dragging) {
+      if (Math.hypot(dx, dy) < 5) return; // 살짝 흔들린 클릭은 버튼 누름으로 둔다
+      dragging = true;
+      cap.classList.add("dragging");
+    }
+    cap.style.setProperty("--cap-x", `${Math.round(x0 + dx)}px`);
+    cap.style.setProperty("--cap-y", `${Math.round(y0 + dy)}px`);
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    if (!dragging) return;
+    cap.dataset.dragged = "1";
+    setTimeout(() => delete cap.dataset.dragged, 0); // 놓을 때 따라오는 click 한 번만 막는다
+    const panel = capsulePanel();
+    if (panel) {
+      const rel = (cap.offsetLeft - panel.offsetLeft) / panel.offsetWidth;
+      const mid = cap.offsetTop + cap.offsetHeight / 2;
+      const v = mid < layoutTop(panel) + panel.offsetHeight / 2 ? "t" : "b";
+      localStorage.setItem("accordCapsuleAnchor", v + (rel < 1 / 3 ? "l" : rel > 2 / 3 ? "r" : "c"));
+    }
+    cap.classList.remove("dragging");
+    placeCallCapsule(); // 붙는 자리로 미끄러져 간다(CSS transition)
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 function callCapsuleTime() {
   const r = state.currentRoom;
