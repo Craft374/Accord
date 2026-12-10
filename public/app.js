@@ -1076,8 +1076,12 @@ function confirmServerChange() {
 }
 
 function backToLauncher() {
-  if (desktop.backToLauncher) desktop.backToLauncher();
-  else sendAndroidControl({ type: "launcher" });
+  // 앱이 스르르 빠진 뒤 서버 선택 화면으로 간다(런처는 빛이 차오르고 카드가 올라오며 뜬다).
+  document.body.classList.add("app-leaving");
+  setTimeout(() => {
+    if (desktop.backToLauncher) desktop.backToLauncher();
+    else sendAndroidControl({ type: "launcher" });
+  }, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 320);
 }
 
 async function connect() {

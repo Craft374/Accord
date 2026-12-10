@@ -4972,8 +4972,10 @@ audio,
 @keyframes auth-sky-in { from { opacity: 0; } }
 .auth-overlay.auth-pending .auth-sky { opacity: 0; }
 /* 자동 로그인을 기다리는 동안 런처의 "연결 중…"을 같은 자리에서 이어 보여 준다 */
-.auth-connecting { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; gap: 10px; color: var(--a-sub); font-size: 13px; pointer-events: none; }
-.auth-overlay.auth-pending:not(.leaving) .auth-connecting { display: flex; }
+/* 자동 로그인이 0.8초 안에 끝나면 아예 안 보이고(번쩍임 방지), 길어질 때만 천천히 떠오른다. 끝나면 스르르 사라진다. */
+.auth-connecting { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--a-sub); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.auth-overlay.auth-pending:not(.leaving) .auth-connecting { opacity: 1; animation: auth-connecting-in .3s .8s backwards; }
+@keyframes auth-connecting-in { from { opacity: 0; } }
 .auth-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: auth-spin .8s linear infinite; }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
 .auth-blob { position: absolute; top: -34vh; width: 58vw; height: 66vh; border-radius: 50%; filter: blur(70px); opacity: var(--o); }
@@ -8125,3 +8127,6 @@ body.in-call.home-open .call-capsule:not(:empty) { display: flex; }
 
 /* DM: 상대가 읽은 내 마지막 메시지 밑 표시 */
 .dm-read-mark { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+
+/* 서버 변경: 앱이 살짝 줄며 사라진 뒤 런처로 넘어간다(backToLauncher) */
+body.app-leaving .app { opacity: 0; transform: scale(.985); transition: opacity .3s, transform .3s cubic-bezier(.4, 0, .2, 1); pointer-events: none; }

@@ -158,6 +158,7 @@ contextBridge.exposeInMainWorld("voiceDesktop", {
   setServerToken: (token) => ipcRenderer.invoke("set-server-token", token),
   copyText: (text) => ipcRenderer.invoke("copy-text", text),
   copyImage: (dataUrl) => ipcRenderer.invoke("copy-image", dataUrl),
+  checkServer: (url) => ipcRenderer.invoke("check-server", url),
   loadServer: (url, look) => ipcRenderer.invoke("load-voice-url", url, look),
   backToLauncher: () => ipcRenderer.invoke("back-to-launcher"),
   setScreenShareActive: (active) => ipcRenderer.invoke("set-screen-share-active", Boolean(active)),

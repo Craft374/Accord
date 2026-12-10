@@ -460,24 +460,25 @@ function setupNavigation() {
     return { ok: true };
   });
 
+  // 런처가 카드를 내리기 전에 먼저 부른다: 실패하면 카드가 그대로 있고 오류만 뜬다.
+  ipcMain.handle("check-server", async (event, rawUrl) => {
+    if (safeUrl(event.senderFrame?.url)?.protocol !== "file:") return { ok: false, error: "허용되지 않은 요청입니다." };
+    const target = normalizeServerUrl(rawUrl);
+    if (!target) return { ok: false, error: "서버 주소가 올바르지 않습니다." };
+    return verifyServer(target);
+  });
+
   ipcMain.handle("load-voice-url", async (event, rawUrl, look) => {
     // 서버 선택은 로컬 런처 화면만 할 수 있다(서버 페이지가 XSS 등으로 창을 다른 서버로 돌리는 것 차단).
     if (safeUrl(event.senderFrame?.url)?.protocol !== "file:") return { ok: false, error: "허용되지 않은 요청입니다." };
     const target = normalizeServerUrl(rawUrl);
     if (!target || !mainWindow) return { ok: false, error: "서버 주소가 올바르지 않습니다." };
-    serverOrigin = new URL(target).origin;
-    serverHost = new URL(target).hostname;
-    serverCertFingerprint = "";
-    // 인증서 판정은 네트워크 서비스에 캐시된다. 런처가 서버를 고르기 전에 이 호스트를 거부한 결과(버전 조회 등)가
-    // 남아 있으면 첫 접속이 막히므로, 검증 함수를 다시 등록해 캐시를 비운다.
-    setupCertificates();
-    // 서버가 살아 있는지 먼저 확인한다. 죽어 있으면 런처에 그대로 머문다(앱 재시작 불필요).
-    const reachable = await checkServerReachable(target);
-    if (!reachable) {
-      return { ok: false, error: "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요." };
+    // 방금 check-server 로 확인한 주소면 다시 묻지 않는다(왕복 한 번 절약).
+    if (target !== verifiedServerTarget) {
+      const verified = await verifyServer(target);
+      if (!verified.ok) return verified;
     }
-    // 방금 확인 요청이 통과한 인증서. 페이지를 띄우기 전에 한 번만 읽어, 페이지가 뒤에 일으킨 연결로는 바뀌지 않게 한다.
-    if (target.startsWith("https:")) serverCertFingerprint = readCertPins()[serverHost] || "";
+    verifiedServerTarget = "";
     try {
       // 런처의 라이트/다크를 로그인 화면이 이어받도록 해시로 넘긴다(페이지가 읽고 바로 지운다).
       // 페이지가 바뀌는 사이 비는 순간도 같은 바탕색이어야 번쩍이지 않는다.
@@ -1004,35 +1005,63 @@ function normalizeServerUrl(value) {
   }
 }
 
+let verifiedServerTarget = "";
+// 서버 주소를 이 창의 서버로 정하고(인증서 핀 포함) Accord 서버가 맞는지 확인한다.
+async function verifyServer(target) {
+  verifiedServerTarget = "";
+  serverOrigin = new URL(target).origin;
+  serverHost = new URL(target).hostname;
+  serverCertFingerprint = "";
+  // 인증서 판정은 네트워크 서비스에 캐시된다. 런처가 서버를 고르기 전에 이 호스트를 거부한 결과(버전 조회 등)가
+  // 남아 있으면 첫 접속이 막히므로, 검증 함수를 다시 등록해 캐시를 비운다.
+  setupCertificates();
+  const result = await checkServerReachable(target);
+  if (!result.ok) return result;
+  // 방금 확인 요청이 통과한 인증서. 페이지를 띄우기 전에 한 번만 읽어, 페이지가 뒤에 일으킨 연결로는 바뀌지 않게 한다.
+  if (target.startsWith("https:")) serverCertFingerprint = readCertPins()[serverHost] || "";
+  verifiedServerTarget = target;
+  return result;
+}
+
+// /health 가 Accord 서버의 응답({ ok: true, version })이어야 통과. 아무 웹사이트(404 페이지 등)는 막는다.
 function checkServerReachable(target) {
+  const DOWN = { ok: false, error: "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요." };
+  const NOT_ACCORD = { ok: false, error: "Accord 서버가 아닙니다. 주소를 확인해 주세요." };
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (ok) => {
+    const finish = (result) => {
       if (settled) return;
       settled = true;
-      resolve(ok);
+      resolve(result);
     };
     const healthUrl = `${String(target).replace(/\/$/, "")}/health`;
     try {
       const request = net.request({ method: "GET", url: healthUrl });
       const timer = setTimeout(() => {
         try { request.abort(); } catch {}
-        finish(false);
+        finish(DOWN);
       }, 4000);
       request.on("response", (response) => {
-        clearTimeout(timer);
-        finish(response.statusCode >= 200 && response.statusCode < 500);
-        response.on("data", () => {});
-        response.on("end", () => {});
-        response.on("error", () => {});
+        let body = "";
+        response.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 4096) { clearTimeout(timer); finish(NOT_ACCORD); try { request.abort(); } catch {} }
+        });
+        response.on("end", () => {
+          clearTimeout(timer);
+          let data = null;
+          try { data = JSON.parse(body); } catch {}
+          finish(response.statusCode === 200 && data?.ok === true && typeof data.version === "string" ? { ok: true } : NOT_ACCORD);
+        });
+        response.on("error", () => { clearTimeout(timer); finish(DOWN); });
       });
       request.on("error", () => {
         clearTimeout(timer);
-        finish(false);
+        finish(DOWN);
       });
       request.end();
     } catch {
-      finish(false);
+      finish(DOWN);
     }
   });
 }

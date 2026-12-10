@@ -106,14 +106,23 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  localStorage.setItem("voiceChatServerUrl", url);
-  saveSavedServers([url, ...loadSavedServers().filter((saved) => saved !== url)]);
+  const remember = () => {
+    localStorage.setItem("voiceChatServerUrl", url);
+    saveSavedServers([url, ...loadSavedServers().filter((saved) => saved !== url)]);
+  };
   message.textContent = "연결 중...";
   const submitButton = form.querySelector("button[type=submit], button:not([type])");
   if (submitButton) submitButton.disabled = true;
 
   try {
     if (window.voiceDesktop?.loadServer) {
+      // 먼저 Accord 서버가 맞는지 확인한다. 안 되면 카드가 그대로 있고 오류만 뜬다(접속되는 척하지 않게).
+      const check = await window.voiceDesktop.checkServer(url);
+      if (!check?.ok) {
+        message.textContent = check?.error || "서버에 연결할 수 없습니다.";
+        return;
+      }
+      remember(); // 확인된 서버만 목록에 남긴다
       // 카드가 먼저 빠지고 서버의 로그인 카드가 같은 자리로 올라온다. 실패하면 되돌린다.
       document.body.classList.add("leaving");
       // 다 빠진 뒤(바탕색만 남은 뒤) 페이지를 바꿔야 바뀌는 순간의 검은 틈이 안 보인다.
@@ -126,6 +135,7 @@ form.addEventListener("submit", async (event) => {
       }
       return;
     }
+    remember();
     location.href = url;
   } catch (error) {
     message.textContent = "서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인해 주세요.";
