@@ -4971,6 +4971,11 @@ audio,
    자동 로그인을 기다리는 동안은 빛도 숨겨 바탕만 있다가 바로 앱으로 넘어간다. */
 @keyframes auth-sky-in { from { opacity: 0; } }
 .auth-overlay.auth-pending .auth-sky { opacity: 0; }
+/* 자동 로그인을 기다리는 동안 런처의 "연결 중…"을 같은 자리에서 이어 보여 준다 */
+.auth-connecting { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; gap: 10px; color: var(--a-sub); font-size: 13px; pointer-events: none; }
+.auth-overlay.auth-pending:not(.leaving) .auth-connecting { display: flex; }
+.auth-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: auth-spin .8s linear infinite; }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
 .auth-blob { position: absolute; top: -34vh; width: 58vw; height: 66vh; border-radius: 50%; filter: blur(70px); opacity: var(--o); }
 .auth-ready .auth-blob { transition: transform 1s cubic-bezier(.65, 0, .35, 1), opacity .6s, scale .8s cubic-bezier(.4, 0, .2, 1); }
 .auth-blob.a { left: -8vw; background: #5865f2; --o: .6; }
@@ -7975,8 +7980,10 @@ body.chat-side #chatFocusButton { display: none !important; }
 .call-ring-text small { color: var(--muted); font-size: 11.5px; }
 .call-ring button { min-height: 32px; padding: 0 14px; }
 /* 캡슐이 떠 있을 땐 아래 입력창 · 마지막 줄이 캡슐 위로 오게 띄운다 */
-body.in-call.chat-open:not(.chat-side) .chat-composer { padding-bottom: 64px; }
-body.in-call.dm-open .dm-composer { padding-bottom: 64px; }
+/* 채팅·DM 에선 캡슐이 제목 밑에 뜨므로(placeCallCapsule) 첫 메시지가 가리지 않게 위를 비운다 */
+.call-capsule.cap-top { top: var(--cap-top, 70px); bottom: auto; }
+body.in-call.chat-open:not(.chat-side) .chat-scroll,
+body.in-call.dm-open .dm-messages { padding-top: 64px; }
 body.in-call.memo-open .memo-panel .cm-content { padding-bottom: 90px !important; }
 @media (max-width: 580px) {
   .call-capsule { max-width: calc(100vw - 16px); overflow-x: auto; }

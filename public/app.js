@@ -16363,6 +16363,7 @@ function showDmEmpty() {
   if (dom.dmComposer) dom.dmComposer.hidden = true;
   if (dom.dmEmpty) dom.dmEmpty.hidden = false;
   if (dom.dmMessages) dom.dmMessages.innerHTML = "";
+  placeCallCapsule(); // 제목 줄이 사라졌으니 캡슐 위치를 다시 잡는다
 }
 
 function renderDmThreads() {
@@ -16426,6 +16427,7 @@ function setDmHeader(partner) {
   state.dm.partner = partner;
   rememberUserProfile(partner);
   if (dom.dmConvHead) dom.dmConvHead.hidden = false;
+  placeCallCapsule();
   if (dom.dmConvName) dom.dmConvName.textContent = partner.displayName || "유저";
   if (dom.dmConvCode) dom.dmConvCode.textContent = "#" + (partner.code || "----");
   if (dom.dmConvAvatar) setAvatar(dom.dmConvAvatar, partner);
@@ -19660,7 +19662,16 @@ function placeCallCapsule() {
   const panel = [...document.querySelectorAll(CAPSULE_PANELS)]
     .filter((p) => p.offsetWidth > 0)
     .sort((a, b) => a.offsetLeft - b.offsetLeft)[0];
-  if (panel) cap.style.setProperty("--cap-x", `${panel.offsetLeft + panel.offsetWidth / 2}px`);
+  if (!panel) return;
+  cap.style.setProperty("--cap-x", `${panel.offsetLeft + panel.offsetWidth / 2}px`);
+  // 채팅·DM 은 아래가 입력칸이라 캡슐을 제목 줄 바로 밑에 띄운다(.layout 기준 CSS px — body zoom 때문에 rect 대신 offset 합).
+  const head = panel.matches(".chat-panel, .dm-panel") && panel.querySelector(".chat-head, .dm-conv-head:not([hidden])");
+  cap.classList.toggle("cap-top", Boolean(head));
+  if (head) {
+    let y = head.offsetHeight + 10;
+    for (let n = head; n && n !== dom.layout; n = n.offsetParent) y += n.offsetTop;
+    cap.style.setProperty("--cap-top", `${y}px`);
+  }
 }
 function callCapsuleTime() {
   const r = state.currentRoom;
