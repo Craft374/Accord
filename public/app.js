@@ -6,9 +6,12 @@ const serverUrl = location.origin;
 // (scripts/check-v2.js 가 둘이 어긋나지 않는지 검사한다)
 const CLIENT_VERSION = "14";
 
-function getClientVersion() {
-  // 표시는 항상 단일 정수 CLIENT_VERSION 을 쓴다(package.json 의 semver appVersion 대신).
-  return CLIENT_VERSION;
+// 클라 버전 표시: 실제로 깔린 앱(데스크톱·안드로이드)의 버전과 빌드 커밋을 보여 준다(서버 주소 화면과 같은 값).
+// 웹 브라우저로 열었으면 깔린 앱이 없으니 서버가 준 이 app.js 의 CLIENT_VERSION 을 쓴다.
+function clientVersionLabel() {
+  const raw = desktop.appVersion || window.AccordAndroid?.appVersion?.() || "";
+  if (!raw) return withBuildCommit(CLIENT_VERSION);
+  return `${parseInt(raw, 10) || raw}${desktop.appCommit ? `(${desktop.appCommit})` : ""}`;
 }
 
 // 정식 릴리스 커밋이 아니면 서버가 짧은 커밋 id 를 준다(build-info.js) — 이 웹 클라이언트도 그 커밋의 public/ 이다.
@@ -1080,8 +1083,8 @@ async function connect() {
   setStatus("연결 중", "idle");
   setMessage("");
   state.config = await fetchJson(`${serverUrl}/config`);
-  dom.versionLabel.textContent = `Accord 서버 ${withBuildCommit(state.config.version || "-")} · 클라 ${withBuildCommit(getClientVersion())}`;
-  dom.versionLabel.title = `서버 버전 ${withBuildCommit(state.config.version || "-")} / 클라이언트 버전 ${withBuildCommit(getClientVersion())}`;
+  dom.versionLabel.textContent = `Accord 서버 ${withBuildCommit(state.config.version || "-")} · 클라 ${clientVersionLabel()}`;
+  dom.versionLabel.title = `서버 버전 ${withBuildCommit(state.config.version || "-")} / 클라이언트 버전 ${clientVersionLabel()}`;
   updateSecurityStatus();
   await openSocket();
   attemptAuthResume();
@@ -1359,7 +1362,7 @@ function onAuthOk(message) {
   state.auth.user = message.user;
   state.auth.authed = true;
   applyAuthedUser(message.user);
-  hideAuthOverlay(message.action === "login" || message.action === "register");
+  hideAuthOverlay(true);
   setStatus("서버 연결", "good");
   updateControls();
   // 로그인 시점 채널 목록 요청(서버가 auth-ok 직후 자동으로도 보내지만 안전하게 한 번 더).
@@ -1525,7 +1528,8 @@ function showAuthOverlay() {
   dom.authOverlay.hidden = false;
 }
 
-// animate: 직접 로그인 · 가입했을 때만 카드가 빠지고 앱 칸들이 차례로 들어온다(토큰 재접속 · 재연결은 바로 숨김).
+// 로그인 화면이 떠 있을 때(직접 로그인 · 가입 · 앱을 켜서 자동 로그인) 카드가 빠지고 앱 칸들이 차례로 들어온다.
+// 연결이 끊겼다 다시 붙는 재로그인은 화면이 이미 숨어 있어 그냥 넘어간다.
 function hideAuthOverlay(animate = false) {
   const overlay = dom.authOverlay;
   if (!overlay) return;
@@ -20327,7 +20331,7 @@ async function writeTextToClipboard(text) {
 
 function buildDiagnosticsText() {
   const lines = [
-    `Accord server=${withBuildCommit(state.config.version || "-")} client=${withBuildCommit(getClientVersion())}`,
+    `Accord server=${withBuildCommit(state.config.version || "-")} client=${clientVersionLabel()}`,
     `time=${new Date().toISOString()}`,
     `session=${state.callSessionId || "-"}`,
     getClientEnvironmentSummary(),
