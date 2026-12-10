@@ -76,6 +76,8 @@ function uiIcon(name) {
     fill: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
     fit: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
     x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
     end: '<path d="M3.5 9.5a16 16 0 0 1 17 0v3.2c0 .9-.7 1.6-1.6 1.6h-2.3c-.8 0-1.5-.6-1.6-1.4l-.2-1.4a12 12 0 0 0-5.6 0l-.2 1.4c-.1.8-.8 1.4-1.6 1.4H5.1c-.9 0-1.6-.7-1.6-1.6z"/>',
   };
   return `<svg class="ui-i" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.voice}</svg>`;
@@ -893,11 +895,6 @@ function bindEvents() {
   dom.testAudioButton.addEventListener("click", testAudioSettings);
   dom.remoteMicVolumeInput?.addEventListener("input", applyRemoteVolumes);
   dom.remoteSystemVolumeInput?.addEventListener("input", applyRemoteVolumes);
-  dom.participantList.addEventListener("input", (event) => {
-    const input = event.target;
-    if (!input?.matches?.("input[data-peer-volume-role]")) return;
-    updatePeerVolumeFromInput(input);
-  });
   dom.soundPrefsList?.addEventListener("input", (event) => {
     const input = event.target?.closest?.("[data-sound-category]");
     if (!input) return;
@@ -907,34 +904,19 @@ function bindEvents() {
     const value = input.closest(".sound-pref-row")?.querySelector("b");
     if (value) value.textContent = `${getSoundPref(category).volume}%`;
   });
-  // 참가자 카드 우클릭 → 대표자용 강제 조정 메뉴(마이크·화면·소리 끄기, 내보내기).
-  document.addEventListener("pointerdown", (event) => {
-    if (event.target?.closest?.(".participant-card.open")) return;
-    dom.participantList.querySelectorAll(".participant-card.open").forEach((c) => c.classList.remove("open"));
-  });
+  // 참가자 칸 우클릭 = ⋯ 버튼: 볼륨 · 프로필 · (대표자면) 관리 메뉴.
   dom.participantList.addEventListener("contextmenu", (event) => {
-    const card = event.target?.closest?.("[data-peer-id]");
-    if (!card) return;
-    const peer = state.peers.get(card.dataset.peerId);
-    // 대표자만, 그리고 다른 대표자에게는 쓸 수 없다(서버도 같은 규칙으로 재확인함).
-    if (!peer || !canModerateCall() || isPeerCallOwner(peer)) return;
+    const peer = state.peers.get(event.target?.closest?.("[data-peer-id]")?.dataset.peerId);
+    if (!peer) return;
     event.preventDefault();
-    const items = [{ label: "마이크 끄기", action: () => handleCallModeration("force-mute", peer.id) }];
-    if (peer.remote.screen?.track?.readyState === "live") {
-      items.push({ label: "화면 공유 끄기", action: () => handleCallModeration("force-screen-off", peer.id) });
-    }
-    if (peer.remote.system?.track?.readyState === "live") {
-      items.push({ label: "소리 공유 끄기", action: () => handleCallModeration("force-sound-off", peer.id) });
-    }
-    items.push({ label: "통화방에서 내보내기", danger: true, action: () => handleCallModeration("kick", peer.id) });
-    openChatContextMenu(items, { x: event.clientX, y: event.clientY });
+    openParticipantMenu(peer, { x: event.clientX, y: event.clientY });
   });
   dom.participantList.addEventListener("click", (event) => {
-    const caret = event.target?.closest?.("[data-participant-caret]");
-    if (caret) {
-      const card = caret.closest(".participant-card");
-      dom.participantList.querySelectorAll(".participant-card.open").forEach((c) => c !== card && c.classList.remove("open"));
-      card?.classList.toggle("open");
+    const more = event.target?.closest?.("[data-participant-more]");
+    if (more) {
+      const peer = state.peers.get(more.closest("[data-peer-id]")?.dataset.peerId);
+      const r = more.getBoundingClientRect();
+      if (peer) openParticipantMenu(peer, { x: r.left, y: r.bottom + 6 });
       return;
     }
     const profile = event.target?.closest?.("[data-profile-user]");
@@ -11752,11 +11734,15 @@ function openChatMsgMenu(msg, anchor, pos) {
 // 남아있던 contextmenu 리스너가 "새로 연" 메뉴를 곧바로 닫아 첫 1회만 보이는 버그가 있었다.
 // → 열 때 등록한 리스너를 close 시 반드시 정리(chatCtxCleanup)하도록 바꿔 재우클릭도 정상 동작.
 let chatCtxCleanup = null;
-function openChatContextMenu(items, pos) {
+function openChatContextMenu(items, pos, head = null) {
   closeChatContextMenu();
   const menu = document.createElement("div");
   menu.className = "chat-msg-menu";
   menu.id = "chatContextMenu";
+  if (head) {
+    menu.classList.add("has-head");
+    menu.append(head);
+  }
   for (const it of items) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -11774,12 +11760,14 @@ function openChatContextMenu(items, pos) {
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   const close = () => closeChatContextMenu();
+  // 메뉴 안 빈 곳·슬라이더 클릭은 닫지 않는다(항목은 스스로 닫는다).
+  const onClick = (e) => { if (!menu.contains(e.target)) close(); };
   // 터치: 키보드가 내려가며 생기는 resize·scroll 에 메뉴가 바로 사라지므로, 대신 메뉴 밖을 누르면 닫는다
   // (사용자 스크롤도 늘 pointerdown 으로 시작한다).
   const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
   const onOutside = (e) => { if (!menu.contains(e.target)) close(); };
   setTimeout(() => {
-    document.addEventListener("click", close);
+    document.addEventListener("click", onClick);
     document.addEventListener("contextmenu", close);
     if (touch) document.addEventListener("pointerdown", onOutside);
     else {
@@ -11787,7 +11775,7 @@ function openChatContextMenu(items, pos) {
       window.addEventListener("resize", close);
     }
     chatCtxCleanup = () => {
-      document.removeEventListener("click", close);
+      document.removeEventListener("click", onClick);
       document.removeEventListener("contextmenu", close);
       document.removeEventListener("pointerdown", onOutside);
       window.removeEventListener("scroll", close, true);
@@ -18989,20 +18977,20 @@ function renderParticipants() {
   appendParticipant({
     id: "local",
     name: getUserName(),
-    status: state.screenSharing ? "화면 공유 중" : !state.rawMicTrack ? "마이크 없음" : state.muted ? "마이크 꺼짐" : "연결됨",
+    note: state.rawMicTrack ? "" : "마이크 없음",
     muted: state.muted || !state.rawMicTrack,
+    sharing: state.screenSharing,
     self: true,
     userId: state.auth.user?.id || "",
   });
   for (const peer of state.peers.values()) {
-    const muted = Boolean(peer.remoteStatus?.mic?.muted);
-    const sharing = peer.remote.screen?.track?.readyState === "live";
     appendParticipant({
       id: peer.id,
       name: peer.name,
-      // 연결 문제(연결 중·재연결 중)가 먼저, 그다음 화면 공유·마이크 상태
-      status: peer.state !== "연결됨" ? peer.state : sharing ? "화면 공유 중" : muted ? "마이크 꺼짐" : "연결됨",
-      muted,
+      // 연결 문제(연결 중·재연결 중)만 이름표에 덧붙인다
+      note: peer.state !== "연결됨" ? peer.state : "",
+      muted: Boolean(peer.remoteStatus?.mic?.muted),
+      sharing: peer.remote.screen?.track?.readyState === "live",
       peer,
       userId: peer.userId || "",
     });
@@ -19013,13 +19001,16 @@ function renderParticipants() {
   renderCallCapsule();
 }
 
-// 통화 칸 하나: 큰 얼굴(말하면 초록 링) · 이름 · 상태. 마이크 꺼짐은 왼쪽 위 아이콘,
-// 상대 볼륨은 오른쪽 위 스피커 버튼(마우스를 올리면 보임)의 작은 창, 화면 공유는 오른쪽 아래 "화면 보기".
-function appendParticipant({ id, name, status, muted = false, self = false, peer = null, userId = "" }) {
+// 통화 칸 하나(시안 Accord-mockups/call-ui.html): 사람마다 다른 색 바탕 · 큰 얼굴(말하면 초록 링) · 왼쪽 아래 이름표.
+// 이름표 안에 마이크 꺼짐·소리 공유 아이콘. 볼륨·프로필·관리는 오른쪽 위 ⋯(우클릭도 같음).
+// 화면 공유 중이면 LIVE, 아직 안 보는 공유는 칸 전체가 "화면 보기" 버튼.
+function appendParticipant({ id, name, note = "", muted = false, sharing = false, self = false, peer = null, userId = "" }) {
   const card = document.createElement("div");
   card.className = "participant-card";
   card.dataset.participantId = String(id);
-  if (peer) card.dataset.peerId = peer.id;
+  let hue = 0;
+  for (const ch of userId || name || "") hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  card.style.setProperty("--c", `hsl(${hue} 50% 58%)`);
 
   const avatar = document.createElement("span");
   avatar.className = "participant-avatar";
@@ -19027,65 +19018,65 @@ function appendParticipant({ id, name, status, muted = false, self = false, peer
   const member = userId && state.channels.find((c) => c.id === state.currentRoom?.channelId)?.members?.find((m) => m.id === userId);
   if (member?.avatar) setAvatar(avatar, member);
 
+  const tag = document.createElement("span");
+  tag.className = "participant-tag";
+  if (muted) tag.insertAdjacentHTML("beforeend", `<span class="participant-muted" title="마이크 꺼짐">${uiIcon("micoff")}</span>`);
   const title = document.createElement("strong");
-  title.textContent = self ? `${name} (나)` : name;
+  title.textContent = name;
   if (userId) {
     title.classList.add("profile-link");
     title.dataset.profileUser = userId;
     title.title = "프로필 보기";
   }
-  const sound = document.createElement("span");
-  sound.className = "participant-sound";
-  sound.title = "컴퓨터 소리 공유 중";
-  sound.innerHTML = uiIcon("snd");
-  const titleRow = document.createElement("span");
-  titleRow.className = "participant-title";
-  titleRow.append(title, sound);
-  const label = document.createElement("span");
-  label.className = "participant-status";
-  label.textContent = status;
-  const nameCol = document.createElement("div");
-  nameCol.className = "participant-name";
-  nameCol.append(titleRow, label);
+  tag.append(title);
+  const small = [self ? "(나)" : "", note].filter(Boolean).join(" · ");
+  if (small) tag.insertAdjacentHTML("beforeend", `<small>${escapeHtml(small)}</small>`);
+  tag.insertAdjacentHTML("beforeend", `<span class="participant-sound" title="컴퓨터 소리 공유 중">${uiIcon("snd")}</span>`);
+  card.append(avatar, tag);
 
-  const header = document.createElement("div");
-  header.className = "participant-head";
-  header.append(avatar, nameCol);
-  card.append(header);
-
-  if (muted) {
-    const mic = document.createElement("span");
-    mic.className = "participant-muted";
-    mic.title = "마이크 꺼짐";
-    mic.innerHTML = uiIcon("micoff");
-    card.append(mic);
-  }
-  if (peer && peer.remote.screen?.track?.readyState === "live" && state.selectedScreenPeerId !== peer.id) {
-    const screenButton = document.createElement("button");
-    screenButton.className = "participant-watch";
-    screenButton.type = "button";
-    screenButton.dataset.screenPeerId = peer.id;
-    screenButton.innerHTML = `${uiIcon("scr")}<span>화면 보기</span>`;
-    card.append(screenButton);
-  }
+  const watching = peer && sharing && state.selectedScreenPeerId === peer.id;
+  if (sharing) card.insertAdjacentHTML("beforeend", `<span class="participant-live">${watching ? "보는 중" : "LIVE"}</span>`);
   if (peer) {
-    const volButton = document.createElement("button");
-    volButton.className = "participant-vol-btn";
-    volButton.type = "button";
-    volButton.dataset.participantCaret = "1";
-    volButton.title = "이 사람 볼륨";
-    volButton.setAttribute("aria-label", "이 사람 볼륨");
-    volButton.innerHTML = uiIcon("spk");
-    const volumes = document.createElement("div");
-    volumes.className = "participant-volumes";
-    volumes.append(
-      makeParticipantVolumeControl(peer, "mic", "목소리"),
-      makeParticipantVolumeControl(peer, "system", "컴퓨터"),
-    );
-    card.append(volButton, volumes);
-    // 강제 음소거·공유끄기·내보내기는 카드 우클릭 메뉴로 제공한다(bindEvents 의 contextmenu 핸들러).
+    card.dataset.peerId = peer.id;
+    card.classList.toggle("watching", Boolean(watching));
+    if (sharing && !watching) {
+      card.classList.add("live");
+      card.dataset.screenPeerId = peer.id;
+      card.insertAdjacentHTML("beforeend", `<button class="participant-watch" type="button">${uiIcon("eye")}화면 보기</button>`);
+    }
+    card.insertAdjacentHTML("beforeend", `<button class="participant-more" type="button" data-participant-more title="더 보기" aria-label="더 보기">${uiIcon("more")}</button>`);
   }
   dom.participantList.append(card);
+}
+
+// 참가자 ⋯ 메뉴(⋯ 버튼·우클릭 공용): 위에 이 사람 볼륨 두 줄, 아래 프로필 · 관리 항목.
+function openParticipantMenu(peer, pos) {
+  const head = document.createElement("div");
+  head.className = "participant-menu-vols";
+  for (const [role, label] of [["mic", "목소리"], ["system", "컴퓨터"]]) {
+    const row = makeParticipantVolumeControl(peer, role, label);
+    row.querySelector("input").addEventListener("input", (e) => updatePeerVolumeFromInput(e.target));
+    head.append(row);
+  }
+  const items = [];
+  if (peer.userId) {
+    items.push({ label: "프로필 보기", action: () => {
+      const anchor = dom.participantList.querySelector(`[data-peer-id="${cssEscape(peer.id)}"] [data-profile-user]`);
+      openProfileCard(peer.userId, anchor, { id: peer.userId, displayName: peer.name, code: "----" });
+    } });
+  }
+  // 관리는 대표자만, 그리고 다른 대표자에게는 쓸 수 없다(서버도 같은 규칙으로 재확인함).
+  if (canModerateCall() && !isPeerCallOwner(peer)) {
+    items.push({ label: "마이크 끄기", action: () => handleCallModeration("force-mute", peer.id) });
+    if (peer.remote.screen?.track?.readyState === "live") {
+      items.push({ label: "화면 공유 끄기", action: () => handleCallModeration("force-screen-off", peer.id) });
+    }
+    if (peer.remote.system?.track?.readyState === "live") {
+      items.push({ label: "소리 공유 끄기", action: () => handleCallModeration("force-sound-off", peer.id) });
+    }
+    items.push({ label: "통화방에서 내보내기", danger: true, action: () => handleCallModeration("kick", peer.id) });
+  }
+  openChatContextMenu(items, pos, head);
 }
 
 // 현재 통화가 속한 채널(권한 판단용). state.currentChannelId 가 아니라 통화방 채널을 쓴다.

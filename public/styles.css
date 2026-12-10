@@ -3714,15 +3714,6 @@ body.dm-open .dm-panel {
 /* 컴퓨터 사운드 공유 자체가 불가하면(라벨 [hidden]) 알약을 통째로 숨겨 캐럿만 남지 않게 한다. */
 .call-dock-pill:has(#systemAudioAction[hidden]) { display: none; }
 
-/* 도크 폭이 좁으면(창이 작거나 방/멤버 목록을 넓혀 놓은 경우) 라벨을 숨겨 아이콘만
-   남기고 한 줄에 들어가게 한다. 라벨을 켠 도크의 실측 소요 폭 = 컨텐츠박스 609px
-   (알약 89+126+131+114 + 구분선 2 + gap 8×5 + 나가기 97 + gap 10)이라 그 아래에서만 접는다. */
-@container calldock (max-width: 608px) {
-  .call-dock-btn > span,
-  .call-dock-leave > span { display: none; }
-  .call-dock-btn { padding: 0 11px; }
-  .call-dock-leave { padding: 0 15px; }
-}
 
 /* ─── 도크 팝오버 ─────────────────────────── */
 .call-dock-pop {
@@ -4315,13 +4306,6 @@ body.resizing-screen-stage * {
   border: 1px solid var(--line);
 }
 
-.participant-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
 .participant-avatar {
   width: 36px;
   height: 36px;
@@ -4336,41 +4320,9 @@ body.resizing-screen-stage * {
   text-transform: uppercase;
 }
 
-.participant-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-  line-height: 1.3;
-}
-
-.participant-name strong {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--heading);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.participant-status {
-  font-size: 12px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 
 
-
-.participant-volumes {
-  display: none;
-  gap: 9px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-.participant-card.open .participant-volumes { display: grid; }
 
 .participant-volume {
   display: grid;
@@ -7546,8 +7498,7 @@ body.ai-open .dm-panel { display: none !important; }
     touch-action: none;
   }
 
-  /* 참가자별 볼륨 캐럿·도크 팝오버 닫기(24px): 보이는 크기는 두고 누르는 영역만 넓힌다.
-     옆의 '화면 보기' 버튼을 덮지 않게 조금만(-7px). */
+  /* 도크 팝오버 닫기(24px): 보이는 크기는 두고 누르는 영역만 넓힌다(-7px). */
   .call-dock-pop-close {
     position: relative;
   }
@@ -7835,30 +7786,6 @@ body.in-call:is(.chat-open, .memo-open, .draw-open, .table-open, .log-open, .dm-
 .call-capsule-btn.end { background: #c4383c !important; color: #fff; }
 .call-capsule-btn.end:hover { background: #d4474b !important; }
 
-/* ─── 통화 화면: 칸이 화면을 꽉 채우고, 말하면 초록 링 ───── */
-.main-panel .participants { display: flex; flex-direction: column; }
-.main-panel .participant-list {
-  flex: 1;
-  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-  grid-auto-rows: minmax(150px, 1fr);
-  align-items: stretch;
-  gap: 12px;
-}
-.main-panel .participant-card { justify-content: center; border-radius: 18px; transition: box-shadow 0.15s, border-color 0.15s; }
-.main-panel .participant-card .participant-head { flex-direction: column; text-align: center; gap: 8px; }
-.main-panel .participant-card .participant-name { align-items: center; flex: none; max-width: 100%; }
-.main-panel .participant-card .participant-avatar { width: 76px; height: 76px; font-size: 28px; background-size: cover; background-position: center; transition: box-shadow 0.15s; }
-.main-panel .participant-card.talking .participant-avatar { box-shadow: 0 0 0 3px var(--bg-surface), 0 0 0 6px #23a55a; }
-.main-panel .participant-card.talking { border-color: rgba(35, 165, 90, 0.45); }
-/* 화면 공유를 보는 중엔 큰 화면 + 아래 작은 칸 줄 */
-.main-panel:has(.screen-stage:not([hidden])) .participants { flex: none; max-height: 132px; }
-.main-panel:has(.screen-stage:not([hidden])) .participant-list { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); grid-auto-rows: 1fr; overflow-x: auto; }
-.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-head { flex-direction: row; text-align: left; }
-.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-name { align-items: flex-start; flex: 1; }
-.main-panel:has(.screen-stage:not([hidden])) .participant-card .participant-avatar { width: 40px; height: 40px; font-size: 15px; }
-@media (max-width: 580px) {
-  .main-panel .participant-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: minmax(150px, auto); }
-}
 
 /* ─── 채널 홈 (방을 안 열었을 때) ───── */
 .main-empty.has-home { display: block; overflow-y: auto; padding: 28px 32px; color: var(--text); }
@@ -8100,89 +8027,147 @@ body.in-call.home-open .call-capsule:not(:empty) { display: flex; }
 /* 서버 변경: 앱이 살짝 줄며 사라진 뒤 런처로 넘어간다(backToLauncher) */
 body.app-leaving .app { opacity: 0; transform: scale(.985); transition: opacity .3s, transform .3s cubic-bezier(.4, 0, .2, 1); pointer-events: none; }
 
-/* ─── 통화 화면: 캡슐·시안과 같은 말씨로 통일 ───────────────
-   버튼은 모두 같은 둥근 사각(12px)·옅은 바탕, 꺼짐은 빨강 기운, 켜짐은 초록 기운, 나가기만 꽉 찬 빨강. */
-.main-panel .call-dock { justify-content: center; gap: 8px; padding: 10px 0 2px; background: none; border: 0; }
-.main-panel .call-dock-groups { flex: 0 1 auto; justify-content: center; gap: 8px; }
-.call-dock-div { display: none; }
-.call-dock-pill { padding: 0; gap: 1px; background: none; border-radius: 12px; }
-.call-dock-btn { min-height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: var(--text); }
-.call-dock-caret { min-height: 40px; width: 28px; border-left: 0; border-radius: 0 12px 12px 0; background: rgba(255, 255, 255, 0.06); }
+
+/* ─── 통화 화면(시안 Accord-mockups/call-ui.html) ─────────────
+   버튼은 한 모양: 둥근 사각 · 옅은 바탕. 꺼짐 = 빨강 기운, 켜짐 = 초록 기운, 나가기만 꽉 찬 빨강. */
+
+/* 칸 격자: 사람 수에 맞춰 화면을 꽉 채운다(--cols 는 renderParticipants) */
+.main-panel .participants { display: flex; flex-direction: column; }
+.main-panel .participant-list {
+  flex: 1;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  align-items: stretch;
+  gap: 12px;
+}
+.main-panel .participant-card {
+  position: relative; display: grid; place-items: center; gap: 0; padding: 0;
+  border-radius: 20px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 38%, color-mix(in srgb, var(--c) 16%, #232428) 0%, #212226 70%);
+  border: 1px solid #2a2b30; transition: border-color 0.2s;
+}
+.main-panel .participant-avatar { width: 92px; height: 92px; font-size: 34px; background-color: var(--c); background-size: cover; background-position: center; transition: box-shadow 0.18s, opacity 0.18s; }
+.main-panel .participant-card.talking { border-color: rgba(110, 185, 140, 0.55); }
+.main-panel .participant-card.talking .participant-avatar { box-shadow: 0 0 0 4px #232428, 0 0 0 7px #6eb98c, 0 0 34px 6px rgba(110, 185, 140, 0.28); }
+/* 이름표: 왼쪽 아래. 마이크 꺼짐 · 소리 공유는 이름표 안 아이콘 */
+.participant-tag {
+  position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px);
+  height: 30px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px;
+  border-radius: 10px; background: rgba(18, 18, 20, 0.62); backdrop-filter: blur(10px);
+  color: #e4e4e7; font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.participant-tag strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; font-weight: 700; }
+.participant-tag small { flex: none; color: #a6a6ad; font-size: 11.5px; font-weight: 600; }
+.participant-tag .ui-i { width: 14px; height: 14px; }
+.participant-muted { display: inline-flex; flex: none; color: #f0a3a5; }
+.participant-sound { display: none; flex: none; color: #8fd6aa; }
+.participant-card.sound-on .participant-sound { display: inline-flex; }
+/* ⋯ : 올리면 보임(터치는 늘) */
+.participant-more {
+  position: absolute; right: 10px; top: 10px;
+  width: 30px; height: 30px; min-height: 0; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 9px; background: rgba(18, 18, 20, 0.62); backdrop-filter: blur(10px); color: #e4e4e7;
+  opacity: 0; transition: opacity 0.15s; cursor: pointer;
+}
+.participant-more .ui-i { width: 16px; height: 16px; }
+.participant-card:hover .participant-more, .participant-more:focus-visible { opacity: 1; }
+.participant-more:hover { background: rgba(40, 40, 46, 0.8); }
+@media (hover: none) { .participant-more { opacity: 1; } }
+/* 화면 공유: LIVE 표시, 아직 안 보는 공유는 칸 전체가 "화면 보기" */
+.participant-live {
+  position: absolute; left: 12px; top: 12px; height: 22px; display: inline-flex; align-items: center; padding: 0 8px;
+  border-radius: 6px; background: #c4464b; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em;
+}
+.participant-card.watching .participant-live { background: #5865f2; letter-spacing: 0; }
+.main-panel .participant-card.live { cursor: pointer; }
+.main-panel .participant-card.live .participant-avatar { opacity: 0.3; }
+.participant-watch {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  height: 40px; min-height: 0; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px;
+  border: 0; border-radius: 12px; background: #5865f2; color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.participant-watch .ui-i { width: 16px; height: 16px; }
+.participant-card.live:hover .participant-watch { background: #6772f5; }
+/* 화면 공유를 보는 중: 큰 화면 + 아래 얇은 사람 줄 */
+.main-panel:has(.screen-stage:not([hidden])) .participants { flex: none; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card {
+  flex: none; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 9px;
+  border-radius: 14px; background: #232428; overflow: visible;
+}
+.main-panel:has(.screen-stage:not([hidden])) .participant-avatar { width: 34px; height: 34px; font-size: 13px; opacity: 1; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card.talking .participant-avatar { box-shadow: 0 0 0 2px #232428, 0 0 0 4px #6eb98c; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-tag { position: static; height: auto; padding: 0; background: none; backdrop-filter: none; max-width: 180px; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-live { position: static; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10px; }
+.main-panel:has(.screen-stage:not([hidden])) :is(.participant-watch, .participant-more) { display: none; }
+.main-panel:has(.screen-stage:not([hidden])) .participant-card.watching { border-color: #5865f2; background: #23263a; }
+@media (max-width: 580px) {
+  .main-panel .participant-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: minmax(150px, auto); }
+  .main-panel .participant-avatar { width: 72px; height: 72px; font-size: 26px; }
+}
+/* ⋯ 메뉴(openParticipantMenu): 위 볼륨 두 줄 + 아래 항목 */
+.chat-msg-menu.has-head { min-width: 250px; padding: 6px; border-radius: 12px; }
+.participant-menu-vols { display: grid; gap: 2px; padding: 4px 6px 6px; }
+.chat-msg-menu.has-head .participant-menu-vols:not(:last-child) { margin-bottom: 4px; border-bottom: 1px solid var(--line-strong); }
+.chat-msg-menu.has-head .chat-msg-menu-item { border-radius: 8px; }
+.chat-msg-menu.has-head .chat-msg-menu-item:not(.danger):hover { background: rgba(255, 255, 255, 0.07); color: var(--heading); }
+
+/* 도크 = 크게 펼친 캡슐: 가운데 떠 있는 알약 하나, 아이콘만(이름은 툴팁) */
+.main-panel .call-dock { justify-content: center; padding: 12px 0 2px; background: none; border: 0; }
+.call-dock-groups {
+  flex: 0 1 auto; justify-content: center; gap: 6px; padding: 7px;
+  border-radius: 20px; background: var(--bg-elevated); border: 1px solid var(--line-strong); box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+}
+.call-dock-div { height: 26px; margin: 0 4px; }
+.call-dock-pill { padding: 0; gap: 1px; background: none; border-radius: 14px; }
+.call-dock-btn > span, .call-dock-leave > span { display: none; }
+.call-dock-btn { min-height: 46px; min-width: 46px; justify-content: center; padding: 0 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.call-dock-ico { width: 18px; height: 18px; }
+.call-dock-caret { min-height: 46px; width: 22px; border-left: 0; border-radius: 4px 14px 14px 4px; background: rgba(255, 255, 255, 0.06); }
 .call-dock-btn:has(~ .call-dock-caret),
-.call-dock-switch .call-dock-btn { border-radius: 12px 0 0 12px; }
+.call-dock-switch .call-dock-btn { border-radius: 14px 4px 4px 14px; }
 .call-dock:has(#programAudioPanel[hidden]) .call-dock-switch .call-dock-btn,
-.call-dock:has(#screenSharePanel[hidden]) .call-dock-screen .call-dock-btn { border-radius: 12px; }
+.call-dock:has(#screenSharePanel[hidden]) .call-dock-screen .call-dock-btn { border-radius: 14px; }
 .call-dock-pill:hover:not(:has(input:disabled)) .call-dock-btn:not(:disabled):not(.is-off):not(.is-active),
-.call-dock-pill:hover:not(:has(input:disabled)) .call-dock-caret { background: rgba(255, 255, 255, 0.11); color: var(--heading); }
+.call-dock-pill:hover:not(:has(input:disabled)) .call-dock-caret,
+.call-dock:has(#callDockPopMore:not([hidden])) .call-dock-btn[data-dock-pop="callDockPopMore"],
+.call-dock:has(#callDockPopSound:not([hidden])) .call-dock-caret[data-dock-pop="callDockPopSound"],
+.call-dock:has(#callDockPopScreen:not([hidden])) .call-dock-caret[data-dock-pop="callDockPopScreen"] { background: rgba(255, 255, 255, 0.11); color: var(--heading); }
 #muteButton { background: rgba(255, 255, 255, 0.06); color: var(--text); }
 #muteButton.is-off, #deafenButton.is-off { background: rgba(218, 55, 60, 0.18); color: #f0a3a5; }
 #screenShareButton.is-active,
 .call-dock-pill:has(#screenShareButton.is-active) .call-dock-caret,
 .call-dock-switch input:checked ~ .call-dock-btn,
-.call-dock-pill:has(input:checked) .call-dock-caret { background: rgba(35, 165, 90, 0.18); color: #8fcca6; }
-.call-dock-leave { min-height: 40px; padding: 0 16px; border-radius: 12px; font-size: 13px; }
+.call-dock-pill:hover .call-dock-switch input:checked ~ .call-dock-btn,
+.call-dock-pill:has(input:checked) .call-dock-caret { background: rgba(35, 165, 90, 0.2); color: #8fd6aa; }
+.call-dock-leave { min-height: 46px; min-width: 46px; padding: 0 16px; border-radius: 14px; background: #c4464b; color: #fff; }
+.call-dock-leave:hover:not(:disabled) { background: #d4545a; }
+.main-panel .call-dock-pop { left: 50%; translate: -50% 0; }
+@media (max-width: 580px) {
+  .call-dock { flex-direction: row; }
+  .call-dock-groups { gap: 4px; padding: 5px; }
+  .call-dock-div { margin: 0 2px; }
+  .call-dock-btn, .call-dock-leave { min-height: 42px; min-width: 42px; padding: 0 10px; }
+  .call-dock-caret { min-height: 42px; }
+  .call-dock-leave { width: auto; }
+  .main-panel .call-dock-pop { left: 12px; translate: none; }
+}
 
-/* 참가자 칸: 큰 얼굴 + 이름 + 상태만. 꺼진 마이크는 왼쪽 위, 볼륨은 오른쪽 위(올리면 보임), 화면 보기는 오른쪽 아래 */
-.main-panel .participant-card { position: relative; }
-.participant-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.participant-title strong { min-width: 0; }
-.participant-sound { display: none; color: #8fcca6; }
-.participant-sound .ui-i { width: 13px; height: 13px; }
-.participant-card.sound-on .participant-sound { display: inline-flex; }
-.participant-muted { position: absolute; left: 12px; top: 12px; display: grid; place-items: center; color: #f0a3a5; }
-.participant-muted .ui-i { width: 16px; height: 16px; }
-.participant-vol-btn {
-  position: absolute; right: 10px; top: 10px;
-  width: 30px; height: 30px; min-height: 0; padding: 0;
-  display: grid; place-items: center;
-  border: 0; border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06); color: var(--muted);
-  opacity: 0; transition: opacity 0.15s;
-  cursor: pointer;
-}
-.participant-card:hover .participant-vol-btn, .participant-card.open .participant-vol-btn, .participant-vol-btn:focus-visible { opacity: 1; }
-.participant-vol-btn:hover, .participant-card.open .participant-vol-btn { background: rgba(255, 255, 255, 0.12); color: var(--heading); }
-.participant-card .participant-volumes {
-  position: absolute; top: 46px; right: 10px; z-index: 5;
-  width: min(260px, calc(100% - 20px));
-  padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px;
-  background: var(--bg-elevated); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
-}
-.participant-watch {
-  position: absolute; right: 12px; bottom: 12px;
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 32px; min-height: 0; padding: 0 12px;
-  border: 0; border-radius: 10px;
-  background: rgba(88, 101, 242, 0.18); color: #c9cdfb;
-  font-size: 12px; font-weight: 700; cursor: pointer;
-}
-.participant-watch:hover { background: rgba(88, 101, 242, 0.3); }
-/* 화면 공유를 보는 중(칸이 한 줄로 납작해짐): 버튼은 세로 가운데, 꺼진 마이크는 얼굴 오른쪽 아래 배지 */
-.main-panel:has(.screen-stage:not([hidden])) .participant-vol-btn { top: 50%; transform: translateY(-50%); }
-.main-panel:has(.screen-stage:not([hidden])) .participant-watch { top: 50%; bottom: auto; right: 48px; transform: translateY(-50%); }
-.main-panel:has(.screen-stage:not([hidden])) .participant-volumes { top: auto; bottom: calc(100% + 6px); }
-.main-panel:has(.screen-stage:not([hidden])) .participant-muted { left: 38px; top: auto; bottom: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-surface); }
-.main-panel:has(.screen-stage:not([hidden])) .participant-muted .ui-i { width: 12px; height: 12px; }
-
-/* 화면 공유 칸: 왼쪽 위 "○○님의 화면" 꼬리표, 오른쪽 위 아이콘 버튼 묶음 — 캡슐과 같은 반투명 알약 */
-.screen-stage-head { align-items: flex-start; padding: 10px; background: none; }
+/* 화면 공유 칸: 왼쪽 위 "○○님의 화면", 오른쪽 위 아이콘 버튼 — 칸·도크와 같은 반투명 둥근 사각 */
+.main-panel .screen-stage { border-radius: 18px; border: 1px solid #2a2b30; }
+.screen-stage-head { align-items: flex-start; padding: 12px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.45), transparent); }
 #screenViewerTitle {
   display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
-  border-radius: 10px; background: rgba(20, 20, 22, 0.72); backdrop-filter: blur(6px);
-  color: #fff; font-size: 12.5px; font-weight: 700;
+  border-radius: 10px; background: rgba(18, 18, 20, 0.62); backdrop-filter: blur(10px);
+  color: #e4e4e7; font-size: 12.5px; font-weight: 700;
 }
-.screen-stage-actions { gap: 2px; padding: 3px; border-radius: 12px; background: rgba(20, 20, 22, 0.72); backdrop-filter: blur(6px); }
+.screen-stage-actions { gap: 6px; }
 .screen-stage-actions button {
-  width: 30px; height: 30px; min-height: 0; padding: 0;
-  display: grid; place-items: center;
-  border: 0; border-radius: 9px; background: transparent; color: #e4e4e7; font-size: 0;
+  width: 30px; height: 30px; min-height: 0; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 9px; background: rgba(18, 18, 20, 0.62); backdrop-filter: blur(10px); color: #e4e4e7; font-size: 0;
 }
-.screen-stage-actions button:hover, .screen-stage-actions button.active { background: rgba(255, 255, 255, 0.14); }
+.screen-stage-actions button:hover, .screen-stage-actions button.active { background: rgba(40, 40, 46, 0.8); color: #fff; }
 .screen-stage-actions .ui-i { width: 16px; height: 16px; }
-.screen-share-pill {
-  min-height: 30px; padding: 0 12px; border: 0; border-radius: 10px;
-  background: rgba(20, 20, 22, 0.72); backdrop-filter: blur(6px);
-  color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
-}
-.screen-share-pill:hover { background: rgba(40, 40, 46, 0.85); }
-.screen-share-pill.active { background: rgba(88, 101, 242, 0.85); }
+.screen-share-pill { min-height: 30px; padding: 0 12px; border-radius: 10px; background: rgba(18, 18, 20, 0.62); backdrop-filter: blur(10px); }
+.screen-share-pill:hover { background: rgba(40, 40, 46, 0.8); }
+.screen-share-pill.active { background: #5865f2; }
