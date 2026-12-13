@@ -1,0 +1,769 @@
+/* ===== 채팅 이미지: 래퍼 + ⋯ 버튼 ===== */
+.chat-image-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 360px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.chat-image-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  display: grid;
+  place-items: center;
+}
+.chat-image-wrap:hover .chat-image-more { opacity: 1; }
+
+/* ===== 채팅 심화 마크다운 ===== */
+.chat-msg-text .chat-code {
+  position: relative;
+}
+.chat-code-lang {
+  display: inline-block;
+  margin-bottom: 4px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-transform: lowercase;
+}
+.chat-code-lang + code { display: block; }
+/* 코드 구문 강조(디스코드/원다크식, 앱은 다크 고정) */
+.chat-code .hl-keyword { color: #c678dd; }
+.chat-code .hl-string { color: #98c379; }
+.chat-code .hl-number { color: #d19a66; }
+.chat-code .hl-comment { color: #7f848e; font-style: italic; }
+.chat-code .hl-fn { color: #61afef; }
+.chat-msg-text .chat-h {
+  margin: 6px 0 2px;
+  color: var(--heading);
+  line-height: 1.3;
+  font-weight: 700;
+}
+.chat-msg-text h1.chat-h { font-size: 1.4em; }
+.chat-msg-text h2.chat-h { font-size: 1.25em; }
+.chat-msg-text h3.chat-h { font-size: 1.12em; }
+.chat-msg-text h4.chat-h,
+.chat-msg-text h5.chat-h,
+.chat-msg-text h6.chat-h { font-size: 1em; }
+.chat-msg-text .chat-quote {
+  margin: 3px 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--text);
+}
+.chat-msg-text .chat-list {
+  margin: 2px 0;
+  padding-left: 22px;
+}
+.chat-msg-text .chat-list li { margin: 1px 0; }
+.chat-msg-text .chat-hr {
+  margin: 8px 0;
+  border: none;
+  border-top: 1px solid var(--line-strong);
+}
+.chat-msg-text p { margin: 0; }
+.chat-emoji {
+  display: inline-block;
+  width: 1.6em;
+  height: 1.6em;
+  vertical-align: -0.4em;
+  object-fit: contain;
+}
+/* 이모지만 보낸 메시지: 디스코드처럼 크게(점보) 표시 */
+.chat-msg-text.jumbo,
+.chat-input-preview.jumbo {
+  font-size: 32px;
+  line-height: 1.2;
+}
+.chat-msg-text.jumbo .chat-emoji,
+.chat-input-preview.jumbo .chat-emoji {
+  width: 1.5em;
+  height: 1.5em;
+  vertical-align: -0.25em;
+}
+
+/* ===== 입력창 마크다운 미리보기 ===== */
+.chat-input-preview {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  max-height: 200px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.chat-input-preview::before {
+  content: "미리보기";
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.chat-input-preview .chat-code {
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  overflow-x: auto;
+  white-space: pre;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+.chat-input-preview code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+}
+.chat-input-preview .chat-code code { padding: 0; background: none; }
+.chat-input-preview a { color: #00a8fc; text-decoration: none; }
+.chat-input-preview strong { color: var(--heading); font-weight: 700; }
+.chat-input-preview .chat-emoji { width: 1.6em; height: 1.6em; vertical-align: -0.4em; }
+
+/* ===== 이미지 크게 보기 + 크롭 모달 ===== */
+.img-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.72);
+}
+/* 커스텀 이모지 이름 입력 모달(일렉트론 prompt 미지원 대체) */
+.emoji-name-backdrop { z-index: 260; }
+.emoji-name-modal {
+  width: min(92vw, 360px);
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-base);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+}
+.emoji-name-modal h3 { margin: 0 0 6px; color: var(--heading); font-size: 16px; }
+.emoji-name-modal .modal-hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.emoji-name-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.emoji-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 14px;
+}
+.emoji-name-err { margin: 8px 0 0; color: var(--danger); font-size: 12px; }
+.emoji-name-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ===== 공유 글꼴 관리 모달 ===== */
+.font-manager-backdrop { z-index: 260; }
+.font-manager {
+  position: relative;
+  width: min(94vw, 760px);
+  max-height: 88vh;
+}
+.font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 4px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+/* 글꼴(family) 카드: 제목(이름) + 파일 행들 */
+.font-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  padding: 10px 12px;
+}
+.font-group.font-group-drop-target {
+  border-color: var(--blurple);
+  box-shadow: inset 0 0 0 1px var(--blurple);
+}
+.font-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.font-group-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--heading);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-input);
+}
+.font-group-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.font-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  cursor: grab;
+}
+body.font-row-dragging,
+body.font-row-dragging * { cursor: grabbing !important; }
+.font-row-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: 46%;
+  min-width: 0;
+}
+.font-row-file {
+  min-width: 0;
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.font-row-weight-label { flex: none; font-size: 12px; color: var(--muted); }
+.font-row-weight {
+  flex: none;
+  width: 96px;
+  min-height: 0;
+  padding: 4px 6px;
+  font-size: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-input);
+}
+.font-row-sample {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: 17px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.font-row-del {
+  flex: none;
+  min-height: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.font-row-del:hover { background: var(--danger); color: #fff; }
+.font-empty { color: var(--muted); font-size: 13px; padding: 12px 2px; }
+.font-manager-foot { margin-top: 10px; }
+.font-manager-msg { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.font-manager-msg.ok { color: var(--green); }
+/* 글꼴 파일 드래그&드롭 오버레이 */
+.font-drop-hint {
+  position: absolute;
+  inset: 8px;
+  z-index: 3;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--blurple);
+  border-radius: var(--radius-sm);
+  background: rgba(88, 101, 242, 0.14);
+  color: var(--heading);
+  font-size: 15px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.font-manager.font-dragging .font-drop-hint { display: flex; }
+
+/* ─── 카메라 선택 모달 ─────── */
+.monitor-picker-backdrop { z-index: 260; }
+.monitor-picker { width: min(94vw, 460px); }
+.camera-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.camera-option {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.camera-option:hover { background: rgba(88, 101, 242, 0.18); border-color: var(--blurple); color: var(--heading); }
+.img-viewer {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 900px);
+  max-height: 90vh;
+  background: var(--bg-base);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.img-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.img-viewer-title {
+  color: var(--heading);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.img-viewer-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+.img-viewer-close:hover { background: var(--bg-elevated); color: var(--text); }
+.img-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow: hidden;
+  background:
+    repeating-conic-gradient(#2a2c30 0% 25%, #303338 0% 50%) 50% / 22px 22px;
+  touch-action: none;
+}
+.img-viewer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.img-viewer.cropping .img-viewer-img { pointer-events: none; }
+/* 작은 이미지(이모지·작은 캡처)는 늘리지 않는다. 크롭은 contain 좌표 계산을 쓰므로 제외 */
+.img-viewer:not(.cropping) .img-viewer-img { object-fit: scale-down; }
+.img-crop-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+  cursor: move;
+}
+.img-crop-handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  border-radius: 50%;
+}
+.img-crop-handle.nw { top: -8px; left: -8px; cursor: nwse-resize; }
+.img-crop-handle.ne { top: -8px; right: -8px; cursor: nesw-resize; }
+.img-crop-handle.sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.img-crop-handle.se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+.img-viewer-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.img-viewer-hint { color: var(--muted); font-size: 12px; }
+
+/* ===== 이모지 피커 ===== */
+.emoji-picker {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% - 6px);
+  z-index: 30;
+  width: 300px;
+  max-height: 380px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.emoji-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+.emoji-picker-close {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.emoji-picker-close:hover { background: var(--bg-surface); color: var(--text); }
+.emoji-picker-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+}
+.emoji-section-title {
+  margin: 6px 2px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.emoji-empty {
+  margin: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.emoji-grid.unicode { grid-template-columns: repeat(8, 1fr); }
+.emoji-cell { position: relative; }
+.emoji-btn {
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.emoji-btn:hover { background: var(--bg-surface); }
+.emoji-btn.uni { font-size: 20px; line-height: 1; }
+.emoji-btn-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.emoji-del {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  display: grid;
+  place-items: center;
+}
+.emoji-cell:hover .emoji-del { opacity: 1; }
+.emoji-picker-foot {
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ─── 채팅 검색 ─────────────────────────── */
+.chat-search-modal {
+  width: min(680px, 100%);
+  max-height: min(86vh, 760px);
+}
+.chat-search-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.chat-search-box input {
+  width: 100%;
+  min-height: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 13px;
+}
+.chat-search-box input:focus {
+  outline: none;
+  border-color: var(--accent, var(--heading));
+}
+.chat-search-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chat-search-regex-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chat-search-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.chat-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  cursor: pointer;
+}
+.chat-search-result:hover {
+  background: var(--line-strong);
+}
+.chat-search-result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+.chat-search-result-head b {
+  color: var(--heading);
+}
+.chat-search-result-room,
+.chat-search-result-time {
+  color: var(--muted);
+}
+.chat-search-result-room {
+  margin-left: auto;
+}
+.chat-search-result-text {
+  font-size: 13px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-search-result-text mark {
+  background: var(--accent-soft, #f5c518);
+  color: inherit;
+  border-radius: 2px;
+}
+.chat-search-files {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 검색 결과 클릭으로 점프한 메시지를 잠깐 강조 */
+.chat-msg-flash {
+  animation: chatMsgFlash 1.6s ease-out;
+  border-radius: var(--radius-sm);
+}
+@keyframes chatMsgFlash {
+  0% { background: var(--accent-soft, rgba(245, 197, 24, 0.35)); }
+  100% { background: transparent; }
+}
+
+/* ─── 채팅 서랍 ─────────────────────────── */
+.chat-drawer-modal {
+  width: min(720px, 100%);
+  max-height: min(86vh, 760px);
+}
+.chat-drawer-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.chat-drawer-tab {
+  min-height: 0;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.chat-drawer-tab:hover {
+  color: var(--text);
+}
+.chat-drawer-tab.active {
+  color: var(--heading);
+  border-bottom-color: var(--accent, var(--heading));
+}
+.chat-drawer-body {
+  display: block;
+  overflow-y: auto;
+}
+.chat-drawer-empty {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 24px 0;
+}
+.chat-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.chat-drawer-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  border: none;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-elevated);
+  padding: 0;
+  cursor: pointer;
+}
+.chat-drawer-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.chat-drawer-video {
+  cursor: default;
+}
+.chat-drawer-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #000;
+}
+.chat-drawer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+}
+.chat-drawer-row:hover {
+  background: var(--bg-elevated);
+}
+.chat-drawer-file-link,
+.chat-drawer-link {
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-drawer-file-link:hover,
+.chat-drawer-link:hover {
+  text-decoration: underline;
+}
+.chat-drawer-meta {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.chat-drawer-jump-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.chat-drawer-jump-btn:hover {
+  background: var(--line-strong);
+  color: var(--text);
+}
+.emoji-picker-foot .primary { width: 100%; }
+

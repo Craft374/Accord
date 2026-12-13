@@ -1,0 +1,400 @@
+/* ===== 터치 전용 기기(안드로이드 앱 — 폰·폴드·태블릿) =====
+   마우스가 있는 PC 는 (hover: hover) 라 여기 걸리지 않는다. hover 로만 드러나던 버튼을 보이게 하고,
+   손가락으로 잡기 힘든 작은 손잡이는 보이는 크기는 그대로 두고 누르는 영역만 넓힌다. */
+@media (hover: none) and (pointer: coarse) {
+  /* 폴드 커버 화면(~340px)·작은 폰에서 380px 최소폭 때문에 화면이 옆으로 밀리던 것 */
+  body {
+    min-width: 0;
+  }
+  .auth-overlay {
+    padding: 12px;
+  }
+
+  /* 사이드바 폭 조절 핸들(8px) — 태블릿 가로(>920px)에서 손가락으로 잡히게 좌우 8px 씩 넓힌다 */
+  .layout-resize-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -8px;
+  }
+
+  /* 그림판 캔버스 크기 손잡이: hover 가 없으니 늘 보이게, 끌 때 화면 스크롤이 가로채지 않게 */
+  .draw-rz-handle {
+    opacity: 0.85;
+    touch-action: none;
+  }
+  .draw-rz-handle::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+
+  /* hover 로만 보이던 삭제·더보기 버튼 */
+  .dm-msg-del,
+  .ai-session-del {
+    opacity: 0.6;
+  }
+  .dm-msg-del {
+    min-width: 32px;
+  }
+  .emoji-del,
+  .chat-image-more {
+    opacity: 1;
+  }
+  .emoji-del {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* 방 삭제(×)·그룹 관리(+ ✎ ×): 방을 누르면 바로 입장해 버려 hover 로는 닿을 수 없었다.
+     늘 보이게 하고, hover 때 하던 것처럼 오른쪽 뱃지·개수를 비켜 둔다. */
+  .room-del,
+  .room-group-action {
+    opacity: 0.6;
+    pointer-events: auto;
+  }
+  .room-item-head:has(.room-del) .room-unread,
+  .room-item-head:has(.room-del) .room-here:last-child {
+    margin-right: 22px;
+  }
+  .room-group-draggable > .room-group-head .room-group-count {
+    margin-right: 72px;
+  }
+  .room-del::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  /* 길게 눌러 우클릭 메뉴를 열 때 글자 선택이 먼저 잡히지 않게 */
+  .room-item-head,
+  .room-group-head,
+  .channel-rail,
+  .member-row,
+  #participantList {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* 좁은 화면 + 터치: 멤버 목록이 전체화면이라 자리가 넉넉하니 관리 버튼(대표 지정·내보내기)을
+   오버레이 대신 줄 안에 늘 보여 준다. (태블릿 가로처럼 넓은 화면은 208px 열이라 그대로 둔다) */
+@media (hover: none) and (pointer: coarse) and (max-width: 920px) {
+  .member-actions {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    padding-left: 0;
+    background: none;
+  }
+  .member-action-btn {
+    min-height: 34px;
+  }
+}
+
+/* ===== 터치 보강(계정·인증·통화 기본) — touch-core =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-core 끝 ===== */
+/* 회원가입 화면(.auth-overlay z-index 60) 위에서도 크롭 창이 보이게 — 모든 플랫폼 공통 버그 */
+#cropModal {
+  z-index: 70;
+}
+/* 크롭 미리보기: 모달이 캔버스보다 좁으면 폭만 줄어 찌그러지던 것 — 비율을 지킨다 */
+#cropCanvas {
+  height: auto;
+  aspect-ratio: 1;
+}
+#cropCanvas.wide {
+  height: auto;
+  aspect-ratio: 3 / 1;
+}
+/* 좁은 화면: 홈페이지 알약이 상단바 자리를 먹어 프로필·마이크·상태(서버 변경) 버튼이 밖으로 밀리던 것 */
+@media (max-width: 920px) {
+  .eyebrow-link {
+    display: none;
+  }
+}
+/* 좁은 화면: 계정 요약 줄에 버튼 3개가 들어가 이름이 한 글자씩 끊기던 것 — 버튼을 다음 줄로 */
+@media (max-width: 580px) {
+  .account-summary {
+    flex-wrap: wrap;
+  }
+  .account-summary-text {
+    min-width: 120px;
+  }
+}
+
+/* ===== 터치 보강(통화 화면·레이아웃) — touch-call =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-call 끝 ===== */
+/* 통화 중 낮은 터치 화면(폰 가로·폴드 커버 가로): 화면 공유 보기 최소 높이 때문에 아래 도크(마이크·나가기)가
+   패널 밖으로 잘려 누를 수 없었다. 패널을 스크롤되게 하고 영상은 한 화면에 들어오게 줄인다. */
+@media (hover: none) and (pointer: coarse) and (max-height: 560px) {
+  body.in-call .main-panel {
+    overflow-y: auto;
+  }
+  body.in-call .main-panel > * {
+    flex-shrink: 0;
+  }
+  body.in-call .participants {
+    flex: 1 0 auto;
+  }
+  .screen-stage {
+    min-height: 0;
+    /* 저장된 높이도 여기선 한 화면 안으로 묶는다(flex 줄어듦이 꺼져 있어 도크가 밀려난다). */
+    height: min(var(--screen-stage-h, 9999px), clamp(140px, calc(100dvh - 160px), 720px));
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  /* 화면 공유 보기 두 손가락 확대(bindScreenViewerPinch): 한 손가락 스크롤은 두고 핀치만 앱이 받는다.
+     전체화면에서는 스크롤할 게 없으니 처음 핀치부터 바로 잡히게 전부 막는다. */
+  #screenViewer {
+    touch-action: pan-x pan-y;
+  }
+  .screen-stage:fullscreen #screenViewer {
+    touch-action: none;
+  }
+
+  /* 도크 팝오버 닫기(24px): 보이는 크기는 두고 누르는 영역만 넓힌다(-7px). */
+  .call-dock-pop-close {
+    position: relative;
+  }
+  .call-dock-pop-close::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+}
+
+/* ===== 터치 보강(채널·방·멤버) — touch-channels =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-channels 끝 ===== */
+/* 태블릿 가로(넓은 화면 레이아웃) + 터치: 관리 버튼(대표 지정·내보내기)이 hover 에만 살아나
+   탭이 행으로 가 프로필 카드만 떴다. 이름 아래 줄에 늘 보여 준다. (920px 이하는 위 규칙이 줄 안에 보여 준다) */
+@media (hover: none) and (pointer: coarse) and (min-width: 921px) {
+  .member-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .member-actions {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    background: none;
+    padding-left: 38px; /* 아바타(30px) + 간격(8px) 만큼 들여 이름 줄과 맞춘다 */
+    width: 100%;
+  }
+}
+/* 좁은 화면(폰·폴드 커버): 역할 목록 220px 고정 열 때문에 역할 편집 칸이 40~60px 로 찌그러지고,
+   방별 권한 표는 오른쪽이 잘렸다. 목록을 위로 쌓고 표는 가로로 스크롤한다. (넓은 PC 창은 그대로) */
+@media (max-width: 600px) {
+  .rolemgr {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .rolemgr-side {
+    max-height: 32vh;
+  }
+  .perms-table {
+    overflow-x: auto;
+  }
+  .perms-trow {
+    min-width: 480px;
+  }
+  .perms-preview-picks {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== 터치 보강(채팅·AI·이미지·이모지) — touch-chat =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-chat 끝 ===== */
+/* 이미지 크게 보기: 이미지가 absolute 라 패널 높이가 auto 면 스테이지가 늘 min-height(240px)에
+   머물렀다(PC 포함) → 패널 높이를 정해 스테이지가 채우게 한다 */
+.img-viewer {
+  height: min(90vh, 900px);
+  height: min(90dvh, 900px);
+}
+
+/* 폰·폴드 커버처럼 좁은 화면: 이미지·파일 카드가 메시지 열보다 넓어 채팅이 옆으로 밀리던 것,
+   AI방 머리의 모델·생각·참조 범위 줄이 넘쳐 잘리던 것 */
+@media (max-width: 580px) {
+  .chat-image-wrap,
+  .chat-image-link,
+  .chat-image,
+  .chat-file {
+    max-width: 100%;
+  }
+  .ai-head-controls {
+    flex-wrap: wrap;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  /* 키보드가 올라와 패널이 줄어도 피커·멘션 목록 윗부분이 잘리지 않게 */
+  .emoji-picker {
+    max-height: min(380px, 55dvh);
+  }
+  .chat-mention-menu {
+    max-height: min(260px, 40dvh);
+  }
+
+  /* AI 메시지 📋 복사: hover 가 없으니 메시지 아래에 늘 보이게 */
+  .ai-msg .chat-msg-actions {
+    display: flex;
+    position: static;
+    align-self: flex-end;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* 이미지 크게 보기: 탭하면 원본 크기로, 한 손가락으로 끌어 본다 */
+  .img-viewer-stage.zoomed {
+    overflow: auto;
+    touch-action: pan-x pan-y;
+  }
+  .img-viewer-stage.zoomed .img-viewer-img {
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: none;
+    object-fit: none;
+  }
+
+  /* 자르기 손잡이: 손가락으로 잡히게 키우고 누르는 영역을 더 넓힌다 */
+  .img-crop-handle {
+    width: 22px;
+    height: 22px;
+  }
+  .img-crop-handle.nw { top: -11px; left: -11px; }
+  .img-crop-handle.ne { top: -11px; right: -11px; }
+  .img-crop-handle.sw { bottom: -11px; left: -11px; }
+  .img-crop-handle.se { bottom: -11px; right: -11px; }
+  .img-crop-handle::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+}
+
+/* ===== 터치 보강(메모장·그림판) — touch-memo =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-memo 끝 ===== */
+/* 터치 전용 메모 도구(실행취소·다시실행·글자 크기) — PC 는 Ctrl+Z·Ctrl+휠이 있어 숨긴다 */
+.memo-touch-only {
+  display: none;
+}
+/* 그림판 1열(좁은 화면)에서는 레이어 열(200px) 보정이 필요 없다 — 토스트가 왼쪽으로 치우쳐 잘리던 것 */
+@media (max-width: 920px) {
+  .draw-status {
+    margin-left: 0;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .memo-touch-only {
+    display: inline-flex;
+  }
+  /* 키보드·마우스 안내뿐이라 터치에서는 숨긴다(이미지는 ⋯ > 이미지 넣기, 이동·확대는 두 손가락) */
+  .draw-hint {
+    display: none;
+  }
+  /* 견본 글자를 잡고 끌어 다른 글꼴로 옮긴다(목록 스크롤이 가로채지 않게) */
+  .font-row-sample {
+    touch-action: none;
+  }
+  /* 작은 누름 영역: 탭 닫기·글자색·레이어 ▲▼·삭제 */
+  .memo-tab-close {
+    width: 24px;
+    height: 24px;
+  }
+  .memo-color-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .draw-layer-order button,
+  .draw-layer-del {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .draw-layer-del {
+    font-size: 14px;
+  }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 920px) {
+  /* 캔버스+레이어가 위아래로 쌓일 때 레이어가 많아도 캔버스 자리를 다 먹지 않게 */
+  .draw-layers {
+    max-height: 32vh;
+  }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 580px) {
+  /* 폰: 메모 머리글이 여러 줄로 감겨 키보드가 올라오면 편집 칸이 너무 작아지던 것 */
+  .memo-head {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .memo-head-actions {
+    gap: 8px;
+  }
+}
+
+/* ===== 터치 보강(화이트보드·로그·DM) — touch-board =====
+   폰·폴드·태블릿(안드로이드 앱) 터치용 규칙. 마우스가 있는 PC 에는 걸리지 않게 둔다.
+   ===== touch-board 끝 ===== */
+/* 화이트보드: 손가락으로 잡기 힘든 크기 손잡이(16px)·화살표 판정(14px)을 넓힌다. 화살표는 확대해도 화면에서 같은 굵기로 */
+@media (hover: none) and (pointer: coarse) {
+  .table-card-resize {
+    width: 28px;
+    height: 28px;
+  }
+  .table-arrow-hit {
+    stroke-width: calc(28px / var(--table-zoom, 1));
+  }
+}
+/* 화이트보드 머리: 긴 안내·올리기 문구(nowrap)가 줄을 넓혀 오른쪽 버튼이 패널 밖으로 밀리던 것 — 좁은 화면이면 어디서나 생겨 터치로 묶지 않는다 */
+@media (max-width: 580px) {
+  #tableStatus {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+  #tableStatus:empty {
+    display: none;
+  }
+}
+
+/* 채널 만들기 창: 혼자/같이 고르기 + 만들어질 방 미리보기, 처음 들어온 사람에게 인사말 */
+.channel-welcome { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.channel-who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.channel-who button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 0; padding: 10px 12px; text-align: left;
+  border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--bg-input); color: var(--text); }
+.channel-who button:hover:not(:disabled) { background: var(--bg-input); border-color: var(--muted); }
+.channel-who button.active { border-color: var(--blurple); background: color-mix(in srgb, var(--blurple) 12%, var(--bg-input)); }
+.channel-who b { font-size: 13px; color: var(--heading); } .channel-who small { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.channel-made { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.channel-made span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; background: var(--bg-elevated); color: var(--text); }
+.channel-made span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: #f0b44c; }
+.channel-made span[data-type="voice"]::before { background: var(--green); } .channel-made span[data-type="chat"]::before { background: var(--blurple); }
+
+/* 방 이름 거르기 */
+.room-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--bg-deepest);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.room-filter[hidden] { display: none; }
+.room-filter:focus-within { border-color: var(--line-strong, var(--line)); }
+.room-filter svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.room-filter input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: 0; font-size: 12.5px; color: var(--text); }
+.room-filter input::-webkit-search-cancel-button { display: none; }
+.room-filter span { font-size: 10.5px; color: var(--muted); }
+.room-list.filtering .room-item[hidden],
+.room-list.filtering .room-group[hidden] { display: none; }
+

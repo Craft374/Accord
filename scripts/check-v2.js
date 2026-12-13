@@ -42,7 +42,8 @@ for (const target of syntaxTargets) {
 const app = ["public/app.js", ...fs.readdirSync("public/app").filter((f) => f.endsWith(".js")).sort().map((f) => `public/app/${f}`)].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const memoEditor = fs.readFileSync("client/memo-editor.js", "utf8");
 const html = fs.readFileSync("public/index.html", "utf8");
-const css = fs.readFileSync("public/styles.css", "utf8");
+// 스타일은 styles.css + public/css/NN-*.css 로 나뉘어 있다(번호 순이 <link> 순서).
+const css = ["public/styles.css", ...fs.readdirSync("public/css").filter((f) => f.endsWith(".css")).sort().map((f) => `public/css/${f}`)].map((f) => fs.readFileSync(f, "utf8")).join("");
 const worklet = fs.readFileSync("public/noise-gate-worklet.js", "utf8");
 const main = fs.readFileSync("electron/main.js", "utf8");
 const preload = fs.readFileSync("electron/preload.js", "utf8");

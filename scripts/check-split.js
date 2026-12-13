@@ -76,6 +76,10 @@ async function checkLoadOrder() {
     if (!tags.includes(file.slice("public/".length))) fail(`index.html 에 <script src="${file.slice("public/".length)}"> 태그가 없습니다`);
   }
   if (tags[tags.length - 1] !== "app/start.js") fail("app/start.js 가 index.html 의 마지막 스크립트가 아닙니다");
+  // css 조각은 번호 순서가 곧 캐스케이드 순서다: styles.css 다음에 css/*.css 전부가 번호 순으로 달려 있어야 한다.
+  const links = [...fs.readFileSync("public/index.html", "utf8").matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map((m) => m[1]);
+  const wantLinks = ["styles.css", ...fs.readdirSync("public/css").filter((f) => f.endsWith(".css")).sort().map((f) => `css/${f}`)];
+  if (links.join("\n") !== wantLinks.join("\n")) fail(`index.html 의 stylesheet <link> 가 styles.css + css/*.css 번호 순과 다릅니다: ${links.join(", ")}`);
 
   // 무엇을 읽든 부르든 자기 자신을 돌려주는 가짜 DOM. 이터레이터는 원소 하나를 준다(메모 창 초기화가 [0]을 읽는다).
   const stub = new Proxy(function () {}, {

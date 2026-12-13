@@ -1,0 +1,461 @@
+/* ─── 설정 모달 ───────────────────────────── */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal {
+  width: min(620px, 100%);
+  max-height: min(84vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--bg-base);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+
+.modal-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-head h2 {
+  font-size: 16px;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 18px;
+  padding: 16px;
+  overflow: auto;
+}
+
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 방 상단 헤더 제목: 클릭으로 "방 설정"을 열 수 있을 때만 어포던스 표시 */
+.room-name-clickable {
+  cursor: pointer;
+}
+.room-name-clickable:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+}
+
+.room-stats-table-wrap {
+  overflow-x: auto;
+}
+.room-stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.room-stats-table th,
+.room-stats-table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.room-stats-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.modal-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+/* ─── 설정 모달 탭 ────────────────────────── */
+
+.settings-modal {
+  width: min(680px, 100%);
+}
+
+.settings-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.settings-tab {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+  background: var(--bg-surface);
+}
+
+.settings-tab.active {
+  color: var(--heading);
+  background: var(--bg-surface);
+  box-shadow: inset 0 -2px 0 var(--blurple);
+}
+
+.settings-pane {
+  display: none;
+  gap: 12px;
+}
+
+.settings-pane.active {
+  display: grid;
+}
+
+.settings-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-pane-head h3 {
+  font-size: 14px;
+}
+
+.quality-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.quality-summary {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.quality-grid div {
+  min-height: 52px;
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deepest);
+}
+
+.quality-grid dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.quality-grid div:nth-child(n + 9) {
+  grid-column: span 2;
+}
+
+.diagnostics-copy {
+  width: 100%;
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.diagnostics-copy:hover:not(:disabled) {
+  background: #45474e;
+}
+
+.client-log-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.client-log-actions button {
+  min-height: 32px;
+  font-size: 12px;
+}
+
+#clientLogOutput {
+  max-height: 300px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deepest);
+  color: var(--muted);
+  font-family: "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ─── 토스트 알림 ─────────────────────────── */
+
+.toast-stack {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  max-width: min(560px, calc(100vw - 40px));
+  padding: 10px 16px;
+  border-left: 3px solid var(--blurple);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: toast-in 200ms ease-out;
+}
+
+.toast-hide {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 메시지는 토스트로 대체 — 스크린리더용으로만 유지 */
+.message {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+audio,
+#remoteAudios {
+  display: none;
+}
+
+/* ─── 반응형 ─────────────────────────────── */
+
+@media (max-width: 920px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .toggle-grid,
+  .quality-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* ─── 상단바: 좁은 화면에서도 한 줄 유지, 덜 중요한 텍스트는 숨긴다 ─── */
+  .topbar {
+    flex-wrap: nowrap;
+  }
+  .eyebrow {
+    display: none;
+  }
+  .top-actions {
+    overflow-x: auto;
+  }
+  .icon-toggle {
+    width: 44px;
+    height: 44px;
+  }
+  .profile-chip-text {
+    display: none;
+  }
+  .status strong {
+    display: none;
+  }
+
+  /* ─── 방 아이콘 레일 · 방 목록 · 멤버 목록을 그리드 열 대신
+     전체화면으로 오가는 "화면"으로 바꾼다. 기본은 본문(통화/채팅/메모/그림판/로그)만 보이고,
+     상단바의 방목록/멤버목록 토글로 각 화면을 오간다(rooms-collapsed/members-collapsed와는 별개 상태). ─── */
+  .layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0;
+  }
+  .layout-resize-handle {
+    display: none !important;
+  }
+  .channel-rail,
+  .channel-panel,
+  .member-list {
+    display: none !important;
+  }
+  /* 방 화면 = 채널 아이콘 가로 스트립(위) + 방 목록(아래) */
+  .layout.mobile-rooms-open .channel-rail {
+    display: flex !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    z-index: 30;
+  }
+  .layout.mobile-rooms-open .channel-rail-divider {
+    width: 2px;
+    height: 32px;
+    margin: auto 4px;
+  }
+  .layout.mobile-rooms-open .channel-panel {
+    display: flex !important;
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    border-radius: 0;
+  }
+  .layout.mobile-members-open .member-list:not([hidden]) {
+    display: flex !important;
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border-radius: 0;
+  }
+
+  /* DM: 대화목록/대화창을 한 번에 하나씩만 보여준다 */
+  body.dm-open .layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  body.dm-open .dm-panel {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  body.dm-open .dm-conversation {
+    display: none;
+  }
+  body.dm-open .dm-panel.mobile-conv-open .dm-threads {
+    display: none;
+  }
+  body.dm-open .dm-panel.mobile-conv-open .dm-conversation {
+    display: flex;
+  }
+  body.dm-open .dm-panel.mobile-conv-open .dm-back-button {
+    display: inline-flex !important;
+  }
+
+  /* iOS는 입력창 글꼴이 16px보다 작으면 포커스 시 화면을 확대해버린다 */
+  #chatInput,
+  .dm-composer textarea {
+    font-size: 16px;
+  }
+
+  /* 메모/그림판 본문은 좌우 분할 대신 1열로(에디터+미리보기, 캔버스+레이어 스택) */
+  .memo-panes { flex-direction: column; }
+  .memo-panes.split .memo-pane + .memo-pane { border-left: 0; border-top: 1px solid var(--line-strong); }
+  .memo-body {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .draw-body {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 580px) {
+  .app {
+    padding: 0 8px 8px;
+  }
+
+  .call-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .toggle-grid,
+  .quality-grid {
+    grid-template-columns: 1fr;
+  }
+
+
+
+  .call-dock {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .call-dock-groups {
+    justify-content: center;
+  }
+  .call-dock-leave {
+    width: 100%;
+  }
+  .call-dock-pop {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .program-audio-tools {
+    width: 100%;
+  }
+
+  .quality-grid div:nth-child(n + 9) {
+    grid-column: auto;
+  }
+}
+
