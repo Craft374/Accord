@@ -49,6 +49,8 @@ function checkMoved(name) {
     for (const line of texts.join("\n").split("\n")) {
       const t = line.trim();
       if (!t || t.startsWith("// =====") || line.includes("__dirname")) continue;
+      // 서버·저장소 조각의 머리말(module.exports·require 줄)은 단계마다 바뀌는 배선이라 본문 비교에서 뺀다.
+      if (name !== "app" && /^(module\.exports = |const (\{[^}]*\}|[\w$]+) = require\()/.test(line)) continue;
       map.set(line, (map.get(line) || 0) + 1);
     }
     return map;
@@ -95,6 +97,7 @@ function undeclaredNames(files) {
   const program = ts.createProgram(files, {
     allowJs: true, checkJs: true, noEmit: true, types: [], lib: ["lib.es2022.d.ts"],
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, skipLibCheck: true,
+    moduleDetection: ts.ModuleDetectionKind.Force, // 머리말이 아직 없는 새 조각도 전역을 공유하는 스크립트가 아니라 모듈로 본다
   });
   const result = new Map(files.map((f) => [f, new Set()]));
   for (const file of files) {
@@ -163,6 +166,20 @@ function checkServerModules() {
   if (bootAt < 0) fail("server.js 최상위에서 loadServerEnvFiles() 를 부르지 않습니다");
   for (const [, spec] of serverText.slice(0, bootAt).matchAll(/require\("\.\/server\/([^"]+)"\)/g)) {
     if (!/^env(\.js)?$/.test(spec)) fail(`server.js: loadServerEnvFiles() 전에 server/${spec} 를 require 합니다(환경 변수를 읽기 전에 상수가 평가됩니다)`);
+  }
+  // __dirname 기본 경로: 환경 변수 없이 띄우면 저장소 루트의 public·.cert·server-data 를 가리켜야 한다(검사·스모크는 다 덮어써서 못 본다).
+  const defaults = [
+    ["server/state.js", { PUBLIC_DIR: "public", CERT_FILE: ".cert/cert.pem", KEY_FILE: ".cert/key.pem" }],
+    ["store/base.js", { DATA_DIR: "server-data" }],
+  ];
+  for (const [file, want] of defaults) {
+    if (!fs.existsSync(file)) continue;
+    const env = { ...process.env };
+    for (const key of ["SSL_CERT_FILE", "SSL_KEY_FILE", "ACCORD_DATA_DIR"]) delete env[key];
+    const got = JSON.parse(execFileSync(process.execPath, ["-e", `const m = require("./${file}"); console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(Object.keys(want))}.map((k) => [k, m[k]]))))`], { env, encoding: "utf8" }));
+    for (const [key, rel] of Object.entries(want)) {
+      if (got[key] !== path.join(ROOT, rel)) fail(`${file}: 기본 ${key} 가 ${got[key]} 입니다(저장소 루트의 ${rel} 이어야 합니다)`);
+    }
   }
   const missing = undeclaredNames(files);
   if (missing) {

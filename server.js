@@ -8,10 +8,13 @@ const os = require("node:os");
 const store = require("./data-store");
 const buildInfo = require("./build-info.js");
 const ot = require("./public/ot-text.js");
+const { loadServerEnvFiles } = require("./server/env");
 
 loadServerEnvFiles();
 store.init();
 seedAdminAccount();
+const { ALLOW_SIGNUP, AUTH_ATTEMPT_MAX, AUTH_WINDOW_MS, CALL_RING_INTERVAL_MS, EXTRA_WS_ORIGINS, HOST, MAX_CONN_PER_IP, MAX_MESSAGE_BYTES, MAX_MESSAGE_FRAGMENTS, MAX_PRE_AUTH_MESSAGE_BYTES, MAX_ROOM_LIMIT, MAX_SEND_BUFFER_BYTES, MAX_SIGNAL_BYTES, MAX_TOTAL_CLIENTS, MAX_UPLOADS_PER_USER, MEMO_MAX_OPEN, MEMO_SEARCH_PER_SEC, MSG_BUCKET_CAP, MSG_FLOOD_CLOSE, MSG_REFILL_PER_MS, PORT, PRE_AUTH_TYPES, PUBLIC_DIR, PUBLIC_HOST, PUBLIC_URL, REQUIRE_HTTPS, TABLE_NOTE_OT_MAX_CHARS, TRUST_PROXY, activeUploads, aiDrafts, aiModelCache, authAttempts, callRingAt, clients, drawDocs, ipConnCounts, memoDocs, memoRev, memoSearchWindow, rooms, statsCache, tableDocs } = require("./server/state");
+const { fetchLinkPreviewImage, getContentType, getIceServers, getLanUrl, hasStunServer, hasTurnServer, loadTlsOptions, printTurnStatus, sendCors, sendJson, sendText } = require("./server/net-util");
 
 // 서버 버전. 클라이언트(앱) 버전은 package.json 의 version 이며 따로 관리한다.
 // 규칙: 클라 코드가 바뀌면 서버가 그 코드를 배포하므로 서버·클라 둘 다 올리고,
@@ -25,68 +28,9 @@ const BUILD_COMMIT = (() => {
   } catch {}
   return buildInfo.readGitCommit(__dirname);
 })();
-const PORT = Number(process.env.PORT || 25565);
-const HOST = process.env.HOST || "0.0.0.0";
-const PUBLIC_HOST = cleanHost(process.env.PUBLIC_HOST || "");
-const PUBLIC_URL = cleanPublicUrl(process.env.PUBLIC_URL || "", PUBLIC_HOST, PORT);
-const REQUIRE_HTTPS = process.env.VOICE_CHAT_REQUIRE_HTTPS === "1" || process.env.HTTPS === "1";
-// nginx 같은 리버스 프록시 뒤에서만 1 로 둔다: 루프백 연결의 X-Real-IP 를 실제 접속 IP로 쓴다(IP별 제한용).
-const TRUST_PROXY = process.env.TRUST_PROXY === "1";
-// 0 이면 새 가입을 막는다(서버 주인이 서버 앱/CLI 로 미리 만든 계정만 로그인).
-const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP !== "0";
-const MAX_ROOM_LIMIT = 8;
-const CALL_RING_INTERVAL_MS = 20000; // 같은 사람을 다시 부르기까지 최소 간격
-const callRingAt = new Map(); // "부른 사람>받는 사람" → 마지막으로 부른 시각
-const MEMO_SEARCH_PER_SEC = 4; // memo:search 는 키 입력 · 미리보기마다 온다(요청마다 채널 메모 파일을 읽는다)
-const memoSearchWindow = new Map(); // userId → { start, count }
-const MEMO_MAX_OPEN = 2; // 분할보기로 한 연결이 동시에 볼 수 있는 메모 수
-const PUBLIC_DIR = path.join(__dirname, "public");
-
-// ─── 보안/남용 방지 상한 ─────────────────────────────────
-// 외부 공격(메모리 고갈·연결/메시지 폭주·브루트포스)에 대한 서버측 방어값.
-const MAX_MESSAGE_BYTES = 12 * 1024 * 1024; // WebSocket 단일 메시지 최대 크기(그림판 문서 8MB 여유 포함)
-const MAX_PRE_AUTH_MESSAGE_BYTES = 512 * 1024; // 로그인 전 메시지 최대 크기(가입 시 프로필 이미지 400KB 포함)
-const MAX_SIGNAL_BYTES = 1024 * 1024; // 통화 시그널(SDP·ICE) 본문 최대 크기 — 공유를 껐다 켤 때마다 m-section 이 쌓여 SDP 가 수백 KB 까지 커질 수 있다
-const MAX_MESSAGE_FRAGMENTS = 4096; // 한 메시지를 이루는 조각 프레임 수 상한(브라우저는 큰 메시지도 이보다 훨씬 적게 쪼갠다)
-const MAX_SEND_BUFFER_BYTES = 64 * 1024 * 1024; // 안 읽고 쌓아두는 클라이언트의 송신 대기 상한(메모리 고갈 방어, 멤버 프로필 이미지가 큰 채널 목록 여유 포함)
-const MAX_UPLOADS_PER_USER = 3;             // 사용자당 동시 업로드 수(업로드는 메모리에 모았다 저장한다)
-const MAX_CONN_PER_IP = 24;                 // 같은 IP 동시 연결 상한(여러 탭/기기 허용, 폭주는 차단)
-const MAX_TOTAL_CLIENTS = 500;              // 전체 동시 연결 상한(백스톱)
-const MSG_BUCKET_CAP = 600;                 // 메시지 토큰버킷 용량(순간 폭주 허용치)
-const MSG_REFILL_PER_MS = 0.3;              // 초당 300개 리필(정상 실시간 사용은 최대 ~80/s)
-const MSG_FLOOD_CLOSE = 1500;              // 이 수치를 넘게 초과 전송하면 연결을 끊는다
-const AUTH_ATTEMPT_MAX = 20;               // IP당 창(window) 내 로그인/회원가입 시도 상한
-const AUTH_WINDOW_MS = 60 * 1000;          // 인증 시도 집계 창
-// 채팅에 gif 사이트 페이지 링크(확장자 없음, 예: klipy.com/gifs/...)를 붙였을 때 썸네일을 보여주기 위해
-// og:image 메타를 대신 가져와주는 프록시. 임의 URL을 서버가 fetch하면 SSRF(내부망 접근)로 악용될 수 있어
-// 알려진 gif 사이트 호스트만 https로 허용한다.
-const LINK_PREVIEW_HOSTS = new Set(["klipy.com", "www.klipy.com", "tenor.com", "www.tenor.com", "giphy.com", "www.giphy.com"]);
-const LINK_PREVIEW_MAX_BYTES = 512 * 1024;
-const LINK_PREVIEW_TIMEOUT_MS = 4000;
-// 학교·회사망 모드: 링크 미리보기 요청만 인증서 검사를 끈다(전역 NODE_TLS_REJECT_UNAUTHORIZED=0 은 AI 호출의 API 키까지 노출시킨다).
-const LINK_PREVIEW_INSECURE = process.env.ACCORD_INSECURE_LINK_PREVIEW === "1";
-// 로그인 전(pre-auth)에 허용하는 메시지 타입. 그 외는 로그인해야 처리한다.
-const PRE_AUTH_TYPES = new Set(["register", "login", "auth-token", "logout", "client-log"]);
-// 로그인 브라우저 연결의 Origin 검증에 추가로 허용할 오리진(쉼표 구분, 예: 리버스 프록시 도메인).
-const EXTRA_WS_ORIGINS = new Set(
-  String(process.env.ALLOW_WS_ORIGINS || "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean)
-);
-const ipConnCounts = new Map(); // ip -> 동시 연결 수
-const authAttempts = new Map(); // ip -> { count, resetAt }
-const activeUploads = new Map(); // userId -> 진행 중인 업로드 수
-const CERT_FILE = path.resolve(process.env.SSL_CERT_FILE || path.join(__dirname, ".cert", "cert.pem"));
-const KEY_FILE = path.resolve(process.env.SSL_KEY_FILE || path.join(__dirname, ".cert", "key.pem"));
-const CERT_DIR = path.dirname(CERT_FILE);
-
-const clients = new Map();
-const rooms = new Map();
 
 // ===== 방 통계 =====
 // memoDocs/drawDocs와 같은 패턴: roomId -> { totalMs, users, saveTimer } 메모리 캐시 + 디바운스 저장.
-const statsCache = new Map();
 const STATS_PERSIST_DEBOUNCE = 2000;
 
 function getRoomStatsMut(roomId) {
@@ -2345,7 +2289,6 @@ function echoAiBody(body) {
   return lines.length > AI_ECHO_LINES ? `${lines.slice(0, AI_ECHO_LINES).join("\n")}\n…` : body;
 }
 
-const aiDrafts = new Map(); // roomId -> Map(userId -> { text, name, at })
 const aiBusy = new Set();   // 응답 생성 중인 roomId (동시 요청/비용 방어)
 const aiBusyUsers = new Set(); // 응답을 기다리는 요청자 userId (사용자당 동시 1건)
 const AI_SESSIONS_MAX = 100; // AI방 하나에 만들 수 있는 대화 수(요청마다 파일 전체를 읽고 쓰므로 상한)
@@ -2568,7 +2511,6 @@ async function listOpenAiModels(apiKey) {
 }
 
 const AI_MODEL_LISTERS = { gemini: listGeminiModels, anthropic: listClaudeModels, openai: listOpenAiModels };
-const aiModelCache = new Map(); // channelId -> { until, promise } — 멤버가 방을 열 때마다 공급자를 부르지 않게 한다.
 
 // 키가 있는 공급자의 모델 목록. 키가 바뀌면 channel:set-ai 가 캐시를 지운다.
 function listAiModels(channelId) {
@@ -3261,7 +3203,6 @@ function handleAiMessage(client, message) {
 // ===== 공동 메모장 (OT 실시간 협업) =====
 // 방별 메모 문서를 메모리에 두고 OT로 동시편집을 병합한다. history는 서버 실행 중에만 유지되고
 // 텍스트는 디바운스로 파일에 저장된다(서버 재시작 시 파일에서 재적재, rev는 0부터).
-const memoDocs = new Map(); // roomId -> { text, history:[], cursors:Map(clientId->cursor), saveTimer }
 const MEMO_PERSIST_DEBOUNCE = 1500;
 
 const MEMO_FONT_KEYS = new Set(["default", "sans", "serif", "round", "hand"]);
@@ -3279,7 +3220,6 @@ function cleanMemoFont(font) {
 // 개수·크기(삽입 글자 + 컴포넌트 수)로 앞을 잘라 낸다(잘린 개수만큼 base 가 늘고, 그보다 옛 rev 로 보낸 클라이언트는 전체 상태로 다시 맞춘다).
 const OT_HISTORY_MAX_OPS = 500;
 const OT_HISTORY_MAX_CHARS = 1000000;
-const TABLE_NOTE_OT_MAX_CHARS = 40000; // 메모지는 4000자 상한이라 기록도 작게 — 보드당 메모지 500장 × 이 값이 상한
 function trimOpHistory(history, maxChars = OT_HISTORY_MAX_CHARS) {
   let chars = 0;
   let keep = 0;
@@ -3294,7 +3234,6 @@ function trimOpHistory(history, maxChars = OT_HISTORY_MAX_CHARS) {
   return drop;
 }
 
-const memoRev = (d) => d.base + d.history.length;
 
 function getMemoDoc(roomId) {
   let d = memoDocs.get(roomId);
@@ -3540,7 +3479,6 @@ function resolveMemoRoom(client, roomId) {
 // 방별 캔버스 문서를 메모리에 두고, stroke/레이어 변경을 그리는 사람 전원에게 브로드캐스트한다.
 // 텍스트 메모(OT)와 달리 그림은 append-only(획 추가) + 레이어 조작이라 last-write 병합이 필요 없다.
 // 늦게 들어온 사람은 draw:open 시 전체 문서를 받아 그대로 리플레이한다.
-const drawDocs = new Map(); // roomId -> { doc, saveTimer }
 const DRAW_PERSIST_DEBOUNCE = 2000;
 
 function getDrawDoc(roomId) {
@@ -3914,7 +3852,6 @@ function resolveDrawRoom(client, roomId) {
 
 // ===== 화이트보드 방 (내부 타입은 "table") =====
 // 파일 카드·메모지·화살표를 함께 보는 공유 작업대. 배치는 마지막에 보낸 값이 이긴다(서버 순서 = 정답).
-const tableDocs = new Map(); // roomId -> { doc, saveTimer, texts } — texts: 메모지 id -> { ops, base } 글 op 기록(메모리에만, OT 용)
 const TABLE_PERSIST_DEBOUNCE = 2000;
 const TABLE_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"]);
 
@@ -4350,289 +4287,4 @@ function handleDmMessage(client, message) {
     default:
       return false;
   }
-}
-
-// klipy/tenor/giphy 같은 gif 페이지 링크의 og:image를 대신 가져와 클라이언트에 알려준다.
-// 리다이렉트는 SSRF 우회에 쓰일 수 있어 따라가지 않고, 응답 크기·시간도 제한한다.
-function fetchLinkPreviewImage(res, rawUrl) {
-  let target;
-  try {
-    target = new URL(rawUrl);
-  } catch {
-    sendJson(res, 400, { error: "invalid url" });
-    return;
-  }
-  if (target.protocol !== "https:" || target.port || !LINK_PREVIEW_HOSTS.has(target.hostname.toLowerCase())) {
-    sendJson(res, 400, { error: "unsupported host" });
-    return;
-  }
-  const upstreamReq = https.get(
-    target,
-    { timeout: LINK_PREVIEW_TIMEOUT_MS, rejectUnauthorized: !LINK_PREVIEW_INSECURE, headers: { "user-agent": "Mozilla/5.0 (compatible; AccordLinkPreview/1.0)" } },
-    (upstream) => {
-      if (upstream.statusCode !== 200) {
-        upstream.resume();
-        sendJson(res, 502, { error: "upstream error" });
-        return;
-      }
-      let body = "";
-      let bytes = 0;
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        sendJson(res, 200, { image: extractOgImage(body) });
-      };
-      upstream.setEncoding("utf8");
-      upstream.on("data", (chunk) => {
-        if (done) return;
-        bytes += Buffer.byteLength(chunk);
-        if (bytes > LINK_PREVIEW_MAX_BYTES) {
-          upstream.destroy();
-          finish();
-          return;
-        }
-        body += chunk;
-      });
-      upstream.on("end", finish);
-      upstream.on("error", () => {
-        if (!done) sendJson(res, 502, { error: "fetch failed" });
-      });
-    }
-  );
-  upstreamReq.on("timeout", () => upstreamReq.destroy());
-  upstreamReq.on("error", () => {
-    if (!res.headersSent) sendJson(res, 502, { error: "fetch failed" });
-  });
-}
-
-function extractOgImage(html) {
-  const match =
-    html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i) ||
-    html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
-  const image = match ? match[1] : "";
-  return /^https?:\/\//i.test(image) ? image : "";
-}
-
-function sendJson(res, status, payload) {
-  sendCors(res, status, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-  });
-  res.end(JSON.stringify(payload));
-}
-
-function sendText(res, status, text) {
-  sendCors(res, status, { "content-type": "text/plain; charset=utf-8" });
-  res.end(text);
-}
-
-function sendCors(res, status, headers = {}) {
-  res.writeHead(status, {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, x-file-name, x-auth-token",
-    // 기본 보안 헤더: MIME 스니핑 방지 · 클릭재킹(iframe 삽입) 방지 · 리퍼러 미전송.
-    "x-content-type-options": "nosniff",
-    "x-frame-options": "DENY",
-    "referrer-policy": "no-referrer",
-    // 스크립트는 우리 서버 파일만 실행한다(렌더러에 XSS 구멍이 생겨도 인라인 스크립트·javascript: 링크는 막힘).
-    "content-security-policy": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-    ...headers,
-  });
-}
-
-function getContentType(filePath) {
-  const ext = path.extname(filePath).toLowerCase();
-  return {
-    ".html": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".svg": "image/svg+xml",
-    ".png": "image/png",
-    ".ico": "image/x-icon",
-    // 업로드 파일용
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".bmp": "image/bmp",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-    ".mov": "video/quicktime",
-    ".mp3": "audio/mpeg",
-    ".wav": "audio/wav",
-    ".ogg": "audio/ogg",
-    ".m4a": "audio/mp4",
-    ".pdf": "application/pdf",
-    ".txt": "text/plain; charset=utf-8",
-    ".zip": "application/zip",
-    ".ttf": "font/ttf",
-    ".otf": "font/otf",
-    ".woff": "font/woff",
-    ".woff2": "font/woff2",
-  }[ext] || "application/octet-stream";
-}
-
-function getIceServers() {
-  const servers = [];
-  const stunUrls = splitUrlList(process.env.STUN_URLS || "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478");
-  if (stunUrls.length) servers.push({ urls: stunUrls.length === 1 ? stunUrls[0] : stunUrls });
-
-  const turnUrls = splitUrlList(process.env.TURN_URLS || process.env.TURN_URL || process.env.TURNS_URL || "");
-  if (turnUrls.length) {
-    servers.push({
-      urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
-      username: process.env.TURN_USERNAME || "",
-      credential: process.env.TURN_CREDENTIAL || "",
-    });
-  }
-  return servers;
-}
-
-function hasTurnServer() {
-  return splitUrlList(process.env.TURN_URLS || process.env.TURN_URL || process.env.TURNS_URL || "").length > 0;
-}
-
-function hasStunServer() {
-  return splitUrlList(process.env.STUN_URLS || "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478").length > 0;
-}
-
-function splitUrlList(value) {
-  return String(value || "")
-    .split(/[,\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
-function printTurnStatus() {
-  const stunUrls = splitUrlList(process.env.STUN_URLS || "stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478");
-  const turnUrls = splitUrlList(process.env.TURN_URLS || process.env.TURN_URL || process.env.TURNS_URL || "");
-  console.log(`ICE: STUN ${stunUrls.length ? stunUrls.join(", ") : "none"}`);
-  if (turnUrls.length) {
-    console.log(`ICE: TURN ${turnUrls.join(", ")} username=${process.env.TURN_USERNAME ? "set" : "empty"} credential=${process.env.TURN_CREDENTIAL ? "set" : "empty"}`);
-    const privateTurn = turnUrls.filter((url) => /(?:^|[:/@])(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(url));
-    if (privateTurn.length) {
-      console.log("경고: TURN 주소가 사설 IP입니다. 외부(친구) 클라이언트는 relay 후보를 만들 수 없어 연결이 실패합니다.");
-      console.log("  공인 IP로 재설정: TURN_HOST=<공인IP> ./scripts/mac/setup-turn-mac.sh 실행 후 서버 재시작");
-      console.log("  공유기 포트포워딩 필요: 3478/TCP+UDP, relay 49160-49200/TCP+UDP → Mac");
-    }
-    return;
-  }
-  console.log("ICE: TURN not configured.");
-  console.log("Windows/Parallels/external clients can fail without TURN.");
-  console.log("Run start-server-mac.command on the Mac server, or create server.env with:");
-  console.log("  TURN_URLS=turn:YOUR_MAC_HOST:3478?transport=udp,turn:YOUR_MAC_HOST:3478?transport=tcp");
-  console.log("  TURN_USERNAME=your-user");
-  console.log("  TURN_CREDENTIAL=your-password");
-  console.log("  STUN_URLS=stun:stun.l.google.com:19302,stun:stun.cloudflare.com:3478");
-}
-
-function loadServerEnvFiles() {
-  for (const fileName of ["server.env", ".env"]) {
-    const filePath = path.join(__dirname, fileName);
-    if (!fs.existsSync(filePath)) continue;
-    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-      if (!match || Object.prototype.hasOwnProperty.call(process.env, match[1])) continue;
-      process.env[match[1]] = unquoteEnvValue(match[2].trim());
-    }
-  }
-}
-
-function unquoteEnvValue(value) {
-  if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-    return value.slice(1, -1);
-  }
-  return value;
-}
-
-function loadTlsOptions() {
-  try {
-    if (!fs.existsSync(CERT_FILE) || !fs.existsSync(KEY_FILE)) createCertificate();
-    return {
-      cert: fs.readFileSync(CERT_FILE),
-      key: fs.readFileSync(KEY_FILE),
-    };
-  } catch {
-    return null;
-  }
-}
-
-// 자체서명 인증서를 Node 만으로 만든다(openssl 이 없는 윈도우에서도 HTTPS 가 되게).
-// X.509 v3, RSA 2048 + SHA-256, SAN 에 localhost·127.0.0.1·LAN IP, 10년.
-function createCertificate() {
-  fs.mkdirSync(CERT_DIR, { recursive: true });
-  fs.mkdirSync(path.dirname(KEY_FILE), { recursive: true });
-  const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const der = (tag, ...parts) => {
-    const body = Buffer.concat(parts);
-    const len = [];
-    for (let n = body.length; n > 0; n >>= 8) len.unshift(n & 0xff);
-    const head = body.length < 0x80 ? [body.length] : [0x80 | len.length, ...len];
-    return Buffer.concat([Buffer.from([tag, ...head]), body]);
-  };
-  const oid = (dotted) => {
-    const [a, b, ...rest] = dotted.split(".").map(Number);
-    const bytes = [a * 40 + b];
-    for (const v of rest) {
-      const chunk = [v & 0x7f];
-      for (let x = v >> 7; x > 0; x >>= 7) chunk.unshift(0x80 | (x & 0x7f));
-      bytes.push(...chunk);
-    }
-    return der(0x06, Buffer.from(bytes));
-  };
-  const seq = (...parts) => der(0x30, ...parts);
-  const utcTime = (date) => der(0x17, Buffer.from(date.toISOString().replace(/[-:T]/g, "").slice(2, 14) + "Z"));
-  const name = seq(der(0x31, seq(oid("2.5.4.3"), der(0x0c, Buffer.from("Accord Local")))));
-  const sha256WithRsa = seq(oid("1.2.840.113549.1.1.11"), der(0x05));
-  const serial = crypto.randomBytes(16);
-  serial[0] = (serial[0] & 0x7f) | 0x40; // 양수 + 첫 바이트 0 아님
-  const lanIp = getLanIp();
-  const altNames = [der(0x82, Buffer.from("localhost")), der(0x87, Buffer.from([127, 0, 0, 1]))];
-  if (lanIp) altNames.push(der(0x87, Buffer.from(lanIp.split(".").map(Number))));
-  const now = new Date();
-  const tbs = seq(
-    der(0xa0, der(0x02, Buffer.from([2]))), // v3
-    der(0x02, serial),
-    sha256WithRsa,
-    name,
-    seq(utcTime(new Date(now.getTime() - 86400000)), utcTime(new Date(now.getTime() + 3650 * 86400000))),
-    name,
-    publicKey.export({ type: "spki", format: "der" }),
-    der(0xa3, seq(seq(oid("2.5.29.17"), der(0x04, seq(...altNames))))),
-  );
-  const cert = seq(tbs, sha256WithRsa, der(0x03, Buffer.from([0]), crypto.sign("sha256", tbs, privateKey)));
-  const pem = cert.toString("base64").match(/.{1,64}/g).join("\n");
-  fs.writeFileSync(KEY_FILE, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
-  fs.writeFileSync(CERT_FILE, `-----BEGIN CERTIFICATE-----\n${pem}\n-----END CERTIFICATE-----\n`);
-}
-
-function getLanIp() {
-  for (const interfaces of Object.values(os.networkInterfaces())) {
-    for (const item of interfaces || []) {
-      if (item.family === "IPv4" && !item.internal) return item.address;
-    }
-  }
-  return "";
-}
-
-function getLanUrl(protocol, port) {
-  const ip = getLanIp();
-  return ip ? `${protocol}://${ip}:${port}` : "";
-}
-
-function cleanHost(value) {
-  return String(value || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
-}
-
-function cleanPublicUrl(value, host, port) {
-  const raw = String(value || "").trim();
-  if (raw) return raw.replace(/\/$/, "");
-  if (!host) return "";
-  return `https://${host.replace(/:\d+$/, "")}:${port}`;
 }

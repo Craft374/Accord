@@ -63,7 +63,7 @@
 
 **C. `server.js` → `server/*.js`**
 - [x] C0 서버 배선(모듈 검사, 서버 스모크, 패키징 목록) — 코드 이동 없음
-- [ ] C1 `env.js`, `state.js`, `net-util.js`
+- [x] C1 `env.js`, `state.js`, `net-util.js` (state.js 는 값이라 `module.exports` 를 맨 아래에 둡니다 — 맨 위면 TDZ)
 - [ ] C2 `stats.js`, `clients.js`
 - [ ] C3 `log.js`, `dm.js`, `chat.js`
 - [ ] C4 `memo.js`, `draw.js`, `table.js`
