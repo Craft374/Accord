@@ -48,7 +48,7 @@
 - [x] A6 `chat.js`
 - [x] A7 `ai.js`
 - [x] A8 `perms.js`, `account.js`
-- [ ] A9 `channels.js`, `rooms.js`, `quick-switch.js`
+- [x] A9 `channels.js`, `rooms.js`, `quick-switch.js`
 - [ ] A10 `layout.js`, `sounds.js`, `diagnostics.js`
 - [ ] A11 `android.js`, `system-audio.js`
 - [ ] A12 `screen-share.js`, `screen-view.js`
