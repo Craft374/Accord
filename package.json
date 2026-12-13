@@ -12,7 +12,7 @@
     "host": "node scripts/accord-server.js",
     "server-app": "electron server-app/main.js",
     "client": "electron .",
-    "check": "node scripts/check-v2.js",
+    "check": "node scripts/check-v2.js && node scripts/check-split.js",
     "build:memo-editor": "esbuild client/memo-editor.js --bundle --minify --format=iife --outfile=public/memo-editor.bundle.js",
     "build:table-pdf": "esbuild client/table-pdf.js --bundle --minify --format=iife --outfile=public/table-pdf.bundle.js && esbuild node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs --bundle --minify --format=esm --outfile=public/table-pdf.worker.js",
     "icons": "node scripts/generate-icons.js",

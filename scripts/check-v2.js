@@ -22,6 +22,8 @@ const syntaxTargets = [
   "server-app/main.js",
   "server-app/preload.js",
   "server-app/renderer.js",
+  "scripts/check-split.js",
+  ...fs.readdirSync("public/app").filter((f) => f.endsWith(".js")).map((f) => `public/app/${f}`),
 ];
 
 let failed = false;
@@ -36,7 +38,8 @@ for (const target of syntaxTargets) {
   }
 }
 
-const app = fs.readFileSync("public/app.js", "utf8");
+// 클라이언트는 app.js(핵심) + public/app/*.js(기능)로 나뉘어 있다(SPLIT_PLAN.md).
+const app = ["public/app.js", ...fs.readdirSync("public/app").filter((f) => f.endsWith(".js")).sort().map((f) => `public/app/${f}`)].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const memoEditor = fs.readFileSync("client/memo-editor.js", "utf8");
 const html = fs.readFileSync("public/index.html", "utf8");
 const css = fs.readFileSync("public/styles.css", "utf8");

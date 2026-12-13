@@ -6,7 +6,8 @@ const esbuild = require("esbuild");
 const OT = require("../public/ot-text.js");
 
 const editorSource = fs.readFileSync(path.join(__dirname, "..", "client", "memo-editor.js"), "utf8");
-const appSource = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
+const appDir = path.join(__dirname, "..", "public", "app");
+const appSource = [path.join(__dirname, "..", "public", "app.js"), ...fs.readdirSync(appDir).filter((f) => f.endsWith(".js")).sort().map((f) => path.join(appDir, f))].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const htmlSource = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
 let passed = 0;
 function ok(condition, message) {

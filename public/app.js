@@ -686,12 +686,6 @@ const dom = {
 var memoPanes = []; // 메모 창(분할보기면 2개). { root, body, editorHost, preview, controller, session, ... }
 var activeMemoPane = null; // 입력·툴바가 향하는 창. state.memo 는 항상 이 창의 세션이다.
 
-init().catch((error) => {
-  setStatus("오류", "bad");
-  recordClientError("init-failed", error.message || String(error));
-  setMessage(error.message || "초기화에 실패했습니다.");
-});
-
 async function init() {
   dom.nameInput.value = localStorage.getItem("voiceChatName") || makeDefaultName();
   dom.launcherButton.hidden = !desktop.isDesktop && !isAndroidApp();
