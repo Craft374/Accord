@@ -67,7 +67,7 @@
 - [x] C2 `stats.js`, `clients.js`
 - [x] C3 `log.js`, `dm.js`, `chat.js`
 - [x] C4 `memo.js`, `draw.js`, `table.js`
-- [ ] C5 `ai.js`
+- [x] C5 `ai.js`
 - [ ] C6 `channel.js`, `auth.js` (+ `server.js`의 임시 `module.exports` 제거)
 
 **D. `data-store.js` → `store/*.js`**

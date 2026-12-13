@@ -162,6 +162,13 @@ async function main() {
     await A.request("메모지 글", { type: "table:text", roomId: rooms.table, itemId: note.item.id, rev: 0, ops: ["스모크 메모지"] }, ["table:text"]);
     await A.request("로그 열기", { type: "log:open", roomId: rooms.log }, ["log:history"]);
     await A.request("AI방 열기", { type: "ai:open", roomId: rooms.ai }, ["ai:state", "ai:models"]);
+    // ai:send 는 실제 AI 공급자를 부르므로 스모크에서 보내지 않는다. 서버 안에서 끝나는 것만 본다.
+    await B.request("AI방 열기", { type: "ai:open", roomId: rooms.ai }, ["ai:state", "ai:models"]);
+    const draftMark = B.inbox.length;
+    A.send({ type: "ai:draft", roomId: rooms.ai, text: "입력 중" });
+    await B.request("AI 입력 미리보기 받기", null, ["ai:draft"], 5000, draftMark);
+    await A.request("AI 새 대화", { type: "ai:new", roomId: rooms.ai }, ["ai:state"]);
+    await A.request("AI 방 메모리", { type: "ai:set-memory", roomId: rooms.ai, prompt: "", notes: "스모크 노트" }, ["ai:memory"]);
     await A.request("통화 입장", { type: "join-room", roomId: rooms.voice }, ["joined"]);
     await B.request("통화 입장", { type: "join-room", roomId: rooms.voice }, ["joined"]);
     await A.request("통화 나가기", { type: "leave-room" }, ["presence", "channels", "peer-left", "left"], 1500).catch(() => {});
@@ -188,6 +195,8 @@ async function main() {
     if (!drawSaved.includes("smoke-stroke") || drawSaved.includes("smoke-undo") || !drawSaved.includes("smokelayer")) fail("재시작 뒤 그림(획·되돌리기·레이어)이 다릅니다");
     const table = await A2.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
     if (!JSON.stringify(table).includes("스모크 메모지") || !JSON.stringify(table).includes('"x":300')) fail("재시작 뒤 화이트보드 메모지(글·위치)가 다릅니다");
+    const ai = await A2.request("AI방 열기", { type: "ai:open", roomId: rooms.ai }, ["ai:state"]);
+    if (!JSON.stringify(ai).includes("스모크 노트")) fail("재시작 뒤 AI방 메모리가 사라졌습니다");
     const dm = await A2.request("DM 열기", { type: "dm:open", userId: b.user.id }, ["dm:history"]);
     if (!JSON.stringify(dm).includes("스모크 DM")) fail("재시작 뒤 DM 이 사라졌습니다");
     A2.close();
@@ -196,7 +205,7 @@ async function main() {
     const allOut = firstOut + srv.output();
     if (/처리하지 못한 예외|ReferenceError|TypeError|저장 실패/.test(allOut)) fail(`서버 출력에 예외가 있습니다:\n${allOut}`);
     if (PRINT) console.log(lines.join("\n"));
-    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 메모·채팅·그림·화이트보드·DM 유지)`);
+    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 메모·채팅·그림·화이트보드·AI 메모리·DM 유지)`);
   } finally {
     if (srv) await stopServer(srv);
     fs.rmSync(dataDir, { recursive: true, force: true });
