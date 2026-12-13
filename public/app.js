@@ -8572,6 +8572,7 @@ function buildRoomItem(channel, room, owner) {
   name.className = "room-name";
   name.textContent = room.name;
   head.append(icon, name);
+  if (state.activeChat?.roomId === room.id && memoSessions().length) head.title = "한 번 더 누르면 채팅만 크게 보기";
 
   // 지금 내가 실제로 접속(음성)해 있는 방을 거슬리지 않게 표시한다.
   // 채팅·메모 등 다른 방을 열어 봐도 음성방 접속은 유지되므로, 파란 active(=보는 방)와
@@ -10307,7 +10308,9 @@ function openRoom(roomId, roomType) {
     joinRoom(roomId);
   } else if (roomType === "chat") {
     // 메모를 보고 있으면 메모(탭 포함)는 두고 채팅을 옆에 연다. 좁은 화면은 예전처럼 하나만.
-    const side = memoSessions().length > 0 && !window.matchMedia("(max-width: 920px)").matches;
+    // 옆에 떠 있는 그 채팅방을 한 번 더 누르면 메모를 닫고 채팅만 넓게 본다.
+    const again = document.body.classList.contains("chat-side") && state.activeChat?.roomId === roomId;
+    const side = !again && memoSessions().length > 0 && !window.matchMedia("(max-width: 920px)").matches;
     if (!side) closeMemoView();
     closeDrawView();
     closeTableView();
