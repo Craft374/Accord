@@ -3,8 +3,11 @@ module.exports = { sendAdminUsers, onlineUserIds, notifyUserUpdate, seedAdminAcc
 const store = require("../data-store");
 const { MAX_ROOM_LIMIT, MAX_SEND_BUFFER_BYTES, TRUST_PROXY, clients, ipConnCounts, rooms } = require("./state");
 const { addStat, finalizeMediaStats, getRoomStatsMut, safePersist, scheduleStatsPersist } = require("./stats");
-const { canViewRoom, dropLostViews, leaveAiView, leaveDraw, leaveMemo, leaveTable, sendChannels } = require("../server.js");
+const { canViewRoom, dropLostViews, leaveAiView, sendChannels } = require("../server.js");
 const { leaveChatView } = require("./chat");
+const { leaveDraw } = require("./draw");
+const { leaveMemo } = require("./memo");
+const { leaveTable } = require("./table");
 const { logChannelEvent } = require("./log");
 
 function sendAdminUsers(client) {

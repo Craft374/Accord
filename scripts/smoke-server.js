@@ -128,7 +128,12 @@ async function main() {
     }
 
     await A.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
+    await B.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
+    const memoMark = B.inbox.length;
     await A.request("메모 입력", { type: "memo:op", roomId: rooms.memo, rev: 0, ops: ["스모크 메모"] }, ["memo:op", "memo:ack"]);
+    await B.request("메모 받기", null, ["memo:op"], 5000, memoMark);
+    // B 가 A 의 편집을 보기 전 rev(0)로 동시에 입력한다 — 서버가 OT 로 맞춰 둘 다 남아야 한다.
+    await B.request("메모 동시 입력", { type: "memo:op", roomId: rooms.memo, rev: 0, ops: ["B:"] }, ["memo:op"]);
     await A.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
     const sent = await A.request("채팅 보내기", { type: "chat:send", roomId: rooms.chat, text: "스모크 채팅" }, ["chat:message"]);
     const extra = await A.request("채팅 하나 더", { type: "chat:send", roomId: rooms.chat, text: "지울 채팅" }, ["chat:message"]);
@@ -142,8 +147,19 @@ async function main() {
     const strokeMark = B.inbox.length;
     A.send({ type: "draw:stroke", roomId: rooms.draw, layerId, stroke: { id: "smoke-stroke", tool: "pen", points: [[0, 0], [10, 10]] } });
     await B.request("그림 획 받기", null, ["draw:stroke"], 5000, strokeMark);
+    const undoMark = B.inbox.length;
+    A.send({ type: "draw:stroke", roomId: rooms.draw, layerId, stroke: { id: "smoke-undo", tool: "pen", points: [[5, 5], [9, 9]] } });
+    await B.request("지울 획 받기", null, ["draw:stroke"], 5000, undoMark);
+    const removeMark = B.inbox.length;
+    A.send({ type: "draw:undo", roomId: rooms.draw, strokeId: "smoke-undo" });
+    await B.request("되돌리기 받기", null, ["draw:remove"], 5000, removeMark);
+    const layerMark = A.inbox.length;
+    B.send({ type: "draw:layer-add", roomId: rooms.draw, layer: { id: "smokelayer", name: "스모크 레이어" } });
+    await A.request("레이어 추가 받기", null, ["draw:layer-add"], 5000, layerMark);
     await A.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
-    await A.request("화이트보드 메모", { type: "table:add", roomId: rooms.table, kind: "note", x: 10, y: 10 }, ["table:item"]);
+    const note = await A.request("화이트보드 메모", { type: "table:add", roomId: rooms.table, kind: "note", x: 10, y: 10 }, ["table:item"]);
+    await A.request("메모지 옮기기", { type: "table:update", roomId: rooms.table, itemId: note.item.id, x: 300, y: 40 }, ["table:item"]);
+    await A.request("메모지 글", { type: "table:text", roomId: rooms.table, itemId: note.item.id, rev: 0, ops: ["스모크 메모지"] }, ["table:text"]);
     await A.request("로그 열기", { type: "log:open", roomId: rooms.log }, ["log:history"]);
     await A.request("AI방 열기", { type: "ai:open", roomId: rooms.ai }, ["ai:state", "ai:models"]);
     await A.request("통화 입장", { type: "join-room", roomId: rooms.voice }, ["joined"]);
@@ -163,14 +179,15 @@ async function main() {
     await A2.open;
     await A2.request("로그인", { type: "login", username: "smokea", password: passA }, ["auth-ok"]);
     const memo = await A2.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
-    if (memo.text !== "스모크 메모") fail(`재시작 뒤 메모 내용이 다릅니다: ${JSON.stringify(memo.text)}`);
+    if (!memo.text.includes("스모크 메모") || !memo.text.includes("B:") || memo.text.length !== "스모크 메모B:".length) fail(`재시작 뒤 메모 내용이 다릅니다: ${JSON.stringify(memo.text)}`);
     const chat = await A2.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
     if (!JSON.stringify(chat).includes("스모크 채팅 수정")) fail("재시작 뒤 채팅(수정본)이 사라졌습니다");
     if (JSON.stringify(chat).includes("지울 채팅")) fail("재시작 뒤 지운 채팅이 되살아났습니다");
     const draw2 = await A2.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
-    if (!JSON.stringify(draw2.doc).includes("smoke-stroke")) fail("재시작 뒤 그림 획이 사라졌습니다");
+    const drawSaved = JSON.stringify(draw2.doc);
+    if (!drawSaved.includes("smoke-stroke") || drawSaved.includes("smoke-undo") || !drawSaved.includes("smokelayer")) fail("재시작 뒤 그림(획·되돌리기·레이어)이 다릅니다");
     const table = await A2.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
-    if (!JSON.stringify(table).includes('"note"')) fail("재시작 뒤 화이트보드 메모가 사라졌습니다");
+    if (!JSON.stringify(table).includes("스모크 메모지") || !JSON.stringify(table).includes('"x":300')) fail("재시작 뒤 화이트보드 메모지(글·위치)가 다릅니다");
     const dm = await A2.request("DM 열기", { type: "dm:open", userId: b.user.id }, ["dm:history"]);
     if (!JSON.stringify(dm).includes("스모크 DM")) fail("재시작 뒤 DM 이 사라졌습니다");
     A2.close();

@@ -66,7 +66,7 @@
 - [x] C1 `env.js`, `state.js`, `net-util.js` (state.js 는 값이라 `module.exports` 를 맨 아래에 둡니다 — 맨 위면 TDZ)
 - [x] C2 `stats.js`, `clients.js`
 - [x] C3 `log.js`, `dm.js`, `chat.js`
-- [ ] C4 `memo.js`, `draw.js`, `table.js`
+- [x] C4 `memo.js`, `draw.js`, `table.js`
 - [ ] C5 `ai.js`
 - [ ] C6 `channel.js`, `auth.js` (+ `server.js`의 임시 `module.exports` 제거)
 
