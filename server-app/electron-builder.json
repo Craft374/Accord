@@ -27,5 +27,5 @@
     "target": ["nsis"],
     "artifactName": "Accord Server Windows ${arch} Setup.${ext}"
   },
-  "nsis": { "perMachine": false }
+  "nsis": { "perMachine": false, "include": "scripts/win/installer.nsh" }
 }

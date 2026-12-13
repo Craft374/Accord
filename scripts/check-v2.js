@@ -300,6 +300,8 @@ const checks = [
   // 트레이 상주 중에는 파일이 잠겨 새 빌드로 교체조차 안 됐다(2026-08-04 실측). 설치형(nsis)으로 고정.
   [pkg.build?.win?.target?.includes("nsis") && !pkg.build?.win?.target?.includes("portable"), "windows build uses installer target"],
   [pkg.build?.nsis?.perMachine === false, "windows installer is per-user (no UAC prompt)"],
+  // 트레이에 숨은(또는 관리자 권한으로 뜬) Accord 를 설치 프로그램이 못 꺼서 "cannot be closed" 에서 멈췄다.
+  [pkg.build?.nsis?.include === "scripts/win/installer.nsh" && fs.readFileSync("scripts/win/installer.nsh", "utf8").includes("!macro customCheckAppRunning"), "windows installer force-closes running Accord"],
   [!pkg.scripts?.["build:win:arm"] && !pkg.scripts?.build?.includes("build:win:arm"), "windows arm build script is removed"],
   [pkg.scripts?.build?.includes("scripts/prune-dist.js") && pruneDist.includes("Accord Windows x64 Setup.exe") && !pruneDist.includes("Windows arm64"), "build keeps only mac and windows x64 artifacts"],
   [dataStore.includes("function getRoomStats(roomId)") && dataStore.includes("function saveRoomStats(roomId, stats)") && dataStore.includes("function deleteRoomStats(roomId)"), "room stats store functions exist"],

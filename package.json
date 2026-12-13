@@ -71,7 +71,8 @@
       ]
     },
     "nsis": {
-      "perMachine": false
+      "perMachine": false,
+      "include": "scripts/win/installer.nsh"
     }
   }
 }
