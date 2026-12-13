@@ -54,7 +54,7 @@
 - [x] A12 `screen-share.js`, `screen-view.js`
 - [x] A13 `webrtc.js`, `playback.js`
 - [x] A14 `call-media.js`, `call-devices.js`, `audio-settings.js`
-- [ ] A15 `call-health.js`, `call-stats.js`, `call-ui.js`
+- [x] A15 `call-health.js`, `call-stats.js`, `call-ui.js`
 - [ ] A16 클라이언트 마무리(남은 것 쓸어 담기, 낡은 배너 정리, CLAUDE.md)
 
 **B. `public/styles.css` → `public/css/*.css`**
