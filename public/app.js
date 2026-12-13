@@ -13566,6 +13566,11 @@ function applyMemoColor(color) {
   m.pane.controller.wrapSelection(`{색:${hex}}`, "{/색}", "색 글자");
 }
 
+// 캡슐 자리만큼 메모 본문 위·아래 여백(CSS)이 바뀌면 CM6 가 다시 재지 않아 줄번호가 어긋난다 → 같은 크기로 다시 적용해 재게 한다.
+function remeasureMemoEditors() {
+  if (memoSessions().length) applyMemoFontSize(memoFontSize);
+}
+
 // 편집기·미리보기 글자 크기를 함께 조절한다(Ctrl/Cmd+휠).
 function applyMemoFontSize(px) {
   memoFontSize = clampMemoFont(px);
@@ -19552,7 +19557,9 @@ function cssEscape(value) {
 
 function updateControls() {
   const inRoom = Boolean(state.currentRoom);
+  const wasInCall = document.body.classList.contains("in-call");
   document.body.classList.toggle("in-call", inRoom);
+  if (wasInCall !== inRoom) remeasureMemoEditors();
   if (!inRoom) document.body.classList.remove("home-open");
   const canShareSystem = isDirectSystemAudioSupported() || isVirtualSystemAudioSupported();
   const canSendScreen = isScreenShareSendSupported();
@@ -19706,7 +19713,9 @@ function placeCallCapsule() {
   }
   cap.style.setProperty("--cap-x", `${Math.round(x)}px`);
   cap.style.setProperty("--cap-y", `${Math.round(y)}px`);
+  const wasTop = document.body.classList.contains("capsule-top");
   document.body.classList.toggle("capsule-top", v === "t");
+  if (wasTop !== (v === "t")) remeasureMemoEditors();
 }
 // 캡슐을 끌어 옮기고, 놓으면 가장 가까운 자리(위/아래 × 왼·가운데·오른)로 붙는다.
 function startCapsuleDrag(event) {
