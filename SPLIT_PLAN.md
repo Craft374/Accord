@@ -40,7 +40,7 @@
 
 **A. 클라이언트 `public/app.js` → `public/app/*.js`**
 - [x] A0 배선(검사 스크립트, `start.js`, `init()` 호출 이동) — 코드 이동 없음
-- [ ] A1 `whiteboard.js`
+- [x] A1 `whiteboard.js`
 - [ ] A2 `log.js`, `dm.js`
 - [ ] A3 `draw.js`
 - [ ] A4 `markdown.js`, `emoji.js`, `image-tools.js`
