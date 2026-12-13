@@ -73,7 +73,7 @@
 **D. `data-store.js` → `store/*.js`**
 - [x] D1 `base.js`
 - [x] D2 `rooms-data.js`, `dm.js` (값 `TABLE_MAX_ITEMS`·`TABLE_NOTE_TEXT_MAX` 는 data-store 가 내보내므로 `base.js` 로 내렸습니다)
-- [ ] D3 `ai.js`, `raster.js`
+- [x] D3 `ai.js`, `raster.js` (값 `AI_FILES_MAX`·`AI_AUTO_IMAGE_MODEL` 은 `base.js` 로 내렸습니다)
 - [ ] D4 `channels.js`, `users.js`
 
 **Z. 끝**
