@@ -371,6 +371,8 @@ const { send, broadcastPresence } = require("./clients");           // 함수는
 
 - (분리 중 눈에 띈 버그·이상한 점을 날짜와 함께 한 줄씩. 고치지는 않습니다.)
 - 2026-12-13: 통화 중 서버 소켓이 끊기면 자동 재연결·재로그인은 되지만 통화방에서는 나간 상태가 됩니다(분리 전 코드도 같음). 의도인지 확인 필요.
+- 2026-12-14: **D4를 계획대로 할 수 없어 멈췄습니다.** `deleteUser`는 `channelsDb`(→ channels.js)를 읽고 `db`(→ users.js)도 `db.users = db.users.filter(...)`로 씁니다. `let`은 내보내지 않는 규칙이라 두 파일 어느 쪽에 둬도 다른 쪽 `let`을 못 봅니다. 고를 것: ① users.js에 그 두 줄(`db.users = …`, `persistUsers()`)을 담은 작은 함수를 만들어 `deleteUser`가 부르게(본문 2줄 수정) ② channels·users를 한 파일로 합치기 ③ D4를 하지 않고 계정·채널을 data-store.js에 남기기.
+- 2026-12-14: 화면 공유 보내기는 브라우저에서 막혀 있어(`isScreenShareSendSupported`가 데스크톱 앱만 허용) 시험은 같은 송출 슬롯을 쓰는 카메라 공유로 했습니다. 실제 화면 캡처 경로(데스크톱 앱)는 확인하지 못했습니다.
 
 ## 8. `scripts/check-split.js` 골격 (A0에서 작성)
 
