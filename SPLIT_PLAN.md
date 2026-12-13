@@ -71,7 +71,7 @@
 - [x] C6 `channel.js`, `auth.js` (+ `server.js`의 임시 `module.exports` 제거)
 
 **D. `data-store.js` → `store/*.js`**
-- [ ] D1 `base.js`
+- [x] D1 `base.js`
 - [ ] D2 `rooms-data.js`, `dm.js`
 - [ ] D3 `ai.js`, `raster.js`
 - [ ] D4 `channels.js`, `users.js`

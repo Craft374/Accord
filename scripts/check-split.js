@@ -104,7 +104,8 @@ function undeclaredNames(files) {
     const source = program.getSourceFile(path.resolve(file));
     for (const d of ts.getPreEmitDiagnostics(program, source)) {
       const text = ts.flattenDiagnosticMessageText(d.messageText, "\n");
-      const name = /^Cannot find name '([^']+)'/.exec(text)?.[1];
+      // module.exports = { a, b } 같은 축약 속성은 "Cannot find name" 이 아니라 18004 로 나온다.
+      const name = /^(?:Cannot find name|No value exists in scope for the shorthand property) '([^']+)'/.exec(text)?.[1];
       if (name && !NODE_GLOBALS.has(name)) result.get(file).add(name);
     }
   }
