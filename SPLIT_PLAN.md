@@ -30,7 +30,7 @@
 
 ### 하지 않는 것
 
-- 옮기는 코드의 본문 수정, 이름 변경, 포맷 정리, 주석 손질, 눈에 띈 버그 수정. 예외는 6장에 명시한 `__dirname` 5줄과 `data-store.js`의 `init()` 나누기뿐입니다. 발견한 것은 7장 "발견한 것"에 한 줄로 적기만 합니다.
+- 옮기는 코드의 본문 수정, 이름 변경, 포맷 정리, 주석 손질, 눈에 띈 버그 수정. 예외는 6장에 명시한 `__dirname` 5줄, `data-store.js`의 `init()` 나누기, D4의 `removeUserRecord` 한 곳뿐입니다. 발견한 것은 7장 "발견한 것"에 한 줄로 적기만 합니다.
 - ES 모듈(`import`/`export`), 번들러, IIFE 감싸기, `"use strict"` 추가(지금 네 파일 모두 비엄격 모드입니다).
 - 한 세션에서 두 단계 이상 진행.
 
@@ -74,7 +74,7 @@
 - [x] D1 `base.js`
 - [x] D2 `rooms-data.js`, `dm.js` (값 `TABLE_MAX_ITEMS`·`TABLE_NOTE_TEXT_MAX` 는 data-store 가 내보내므로 `base.js` 로 내렸습니다)
 - [x] D3 `ai.js`, `raster.js` (값 `AI_FILES_MAX`·`AI_AUTO_IMAGE_MODEL` 은 `base.js` 로 내렸습니다)
-- [ ] D4 `channels.js`, `users.js`
+- [x] D4 `channels.js`, `users.js` (선택지 ①: `deleteUser`의 계정 레코드 삭제 두 줄을 `users.js`의 `removeUserRecord`로 뺐습니다. 6.4 참고)
 
 **Z. 끝**
 - [ ] Z 문서 정리(CLAUDE.md 구조 설명, 이 문서 삭제 여부 사용자에게 확인)
@@ -340,7 +340,7 @@ const { send, broadcastPresence } = require("./clients");           // 함수는
 
 - `data-store.js`는 창구로 남깁니다. 파일 끝의 `module.exports = { … }`(124개 이름)는 그대로 두고, 위에서 `store/*.js`의 함수를 `require`합니다. `server.js` 쪽은 바뀌지 않습니다.
 - 모듈 규칙은 6.1과 같습니다. 맨 아래층은 `store/base.js` 하나입니다.
-- **재대입되는 `let` 5개는 쓰는 파일 안에 두고, `init()`을 나눕니다.** 이 계획에서 본문을 고치는 곳은 6.1의 `__dirname` 5줄과 여기뿐입니다.
+- **재대입되는 `let` 5개는 쓰는 파일 안에 두고, `init()`을 나눕니다.** 이 계획에서 본문을 고치는 곳은 6.1의 `__dirname` 5줄, 여기, 그리고 아래 `removeUserRecord`뿐입니다.
   - `store/users.js`: `let db`, `let sessions` + `function loadUsers()` — `init()`의 `db = readJson(USERS_FILE…)`부터 `sessions = …`까지 5줄을 그대로 넣습니다.
   - `store/channels.js`: `let channelsDb` + `function loadChannels()` — `channelsDb = …` 2줄과 `stripStaleMemberPerms();`.
   - `store/dm.js`: `let dmThreads` + `function loadDmThreads()` — 2줄.
@@ -348,7 +348,7 @@ const { send, broadcastPresence } = require("./clients");           // 함수는
   - `init()`은 `data-store.js`에 남깁니다: `mkdirSync` → `chmodSync` → `lockDataDir()` → `loadUsers()` → `loadChannels()` → `loadDmThreads()` → `loadUploadOwners()`. 순서는 지금과 같습니다.
   - `let`과 그것을 쓰는 범위, 그리고 `init()`의 해당 줄은 반드시 같은 단계에서 함께 옮깁니다(D2: `uploadOwners`·`dmThreads`, D4: `db`·`sessions`·`channelsDb`).
 - **조각은 `data-store.js`를 `require`하지 않습니다.** 창구의 `module.exports`는 파일 끝에 있어서 로드 도중에는 빈 객체입니다. 그래서 의존이 없는 것부터 옮깁니다: `base` → `rooms-data`·`dm` → `ai`·`raster` → `channels`·`users`. `channels`와 `users`는 서로의 함수를 부르므로 같은 단계에서 옮깁니다.
-- `deleteUser`는 `channelsDb`를 직접 읽으므로 `users.js`가 아니라 `channels.js`에 둡니다.
+- `deleteUser`는 `channelsDb`를 직접 읽으므로 `users.js`가 아니라 `channels.js`에 둡니다. 그런데 `db`도 재대입(`db.users = db.users.filter(...)`)하므로, 그 두 줄(`db.users = …`, `persistUsers()`)을 `users.js`의 `removeUserRecord(userId)`로 빼고 `deleteUser`는 그 함수를 부릅니다(2026-12-14, 계획 밖 본문 수정은 이것 하나).
 - `dummyPasswordHash`, `aiGlobal`, `aiKeys`는 각자 쓰는 파일 안에서만 재대입되므로 그대로 따라갑니다.
 
 | 단계 | 파일 | 옮길 범위 (≈줄) |
@@ -370,9 +370,15 @@ const { send, broadcastPresence } = require("./clients");           // 함수는
 ## 7. 발견한 것 (세션이 채움)
 
 - (분리 중 눈에 띈 버그·이상한 점을 날짜와 함께 한 줄씩. 고치지는 않습니다.)
-- 2026-12-13: 통화 중 서버 소켓이 끊기면 자동 재연결·재로그인은 되지만 통화방에서는 나간 상태가 됩니다(분리 전 코드도 같음). 의도인지 확인 필요.
-- 2026-12-14: **D4를 계획대로 할 수 없어 멈췄습니다.** `deleteUser`는 `channelsDb`(→ channels.js)를 읽고 `db`(→ users.js)도 `db.users = db.users.filter(...)`로 씁니다. `let`은 내보내지 않는 규칙이라 두 파일 어느 쪽에 둬도 다른 쪽 `let`을 못 봅니다. 고를 것: ① users.js에 그 두 줄(`db.users = …`, `persistUsers()`)을 담은 작은 함수를 만들어 `deleteUser`가 부르게(본문 2줄 수정) ② channels·users를 한 파일로 합치기 ③ D4를 하지 않고 계정·채널을 data-store.js에 남기기.
+- 2026-12-13: 통화 중 서버 소켓이 끊기면 자동 재연결·재로그인은 되지만 통화방에서는 나간 상태가 됩니다(분리 전 코드도 같음). 의도인지 확인 필요. → 2026-12-14 확인: **의도된 기존 동작**입니다. 소켓이 다시 붙으면 페이지를 새로고침하고(`app.js` `scheduleReconnect` 의 `location.reload()`, 주석 3곳이 같은 설명), 새 페이지는 저장된 토큰으로 로그인만 하고 통화방에는 다시 들어가지 않습니다. 분리 전후를 같은 가짜 브라우저로 돌린 결과도 같습니다. 자동 재입장은 새 기능으로 따로 정할 일입니다.
+- 2026-12-14: **D4를 계획대로 할 수 없어 멈췄습니다.** `deleteUser`는 `channelsDb`(→ channels.js)를 읽고 `db`(→ users.js)도 `db.users = db.users.filter(...)`로 씁니다. `let`은 내보내지 않는 규칙이라 두 파일 어느 쪽에 둬도 다른 쪽 `let`을 못 봅니다. 고를 것: ① users.js에 그 두 줄(`db.users = …`, `persistUsers()`)을 담은 작은 함수를 만들어 `deleteUser`가 부르게(본문 2줄 수정) ② channels·users를 한 파일로 합치기 ③ D4를 하지 않고 계정·채널을 data-store.js에 남기기. → **2026-12-14 ①로 진행**: 격리 복사본에서 먼저 끝까지 해 본 뒤 옮겼습니다. `data-store.js` 1,544줄 → 168줄.
 - 2026-12-14: 화면 공유 보내기는 브라우저에서 막혀 있어(`isScreenShareSendSupported`가 데스크톱 앱만 허용) 시험은 같은 송출 슬롯을 쓰는 카메라 공유로 했습니다. 실제 화면 캡처 경로(데스크톱 앱)는 확인하지 못했습니다.
+- 2026-12-14 점검(고장 주입·코드 읽기)으로 찾은 것:
+  - **25565 포트의 서버가 분리 전 커밋(`466aec6`) 코드로 돌고 있었습니다**(12-13 22:54 시작, `/version` 의 `commit`). 클라이언트는 디스크에서 새로 읽어 새 코드였지만, C·D(서버·저장소) 분리는 그 서버에서 한 번도 돌지 않았습니다. 서버를 새로 띄워 C·D 범위를 다시 확인해야 합니다.
+  - 검사 빈틈을 메웠습니다(`check-split.js`·`smoke-server.js`): `store.x` 가 `data-store.js` 내보내기에 있는지, 클라이언트 전체의 선언 안 된 이름(핸들러 안에서만 부르는 함수 포함), 스모크에 계정 삭제·채널 나가기·채널 삭제와 재시작 뒤 반영, 조각 파일(`/app/*.js`, `/css/*.css`) 서빙. typescript 가 없으면 이름 검사를 건너뛰지 않고 실패합니다. `check-v2.js` 의 버전 단언은 루트 파일(`public/app.js`, `server.js`)만 봅니다.
+  - `exportsOf` 가 내보내기 블록의 `// 주석` 뒤 이름을 못 읽던 버그를 고쳤습니다(지금까지는 `data-store.js` 를 구조분해로 가져오는 파일이 없어 안 드러났습니다).
+  - 남은 것(동작 영향 없음, Z 뒤 별도 커밋 권장): 옮겨 간 코드를 옛 파일 이름으로 가리키는 주석, 이제 사실이 아닌 TDZ 주석(`public/app.js` 25·39·57줄 등), `public/app/markdown.js` 의 날 NUL 바이트 4개(grep 이 이 파일을 건너뜀, `grep -a` 로 찾기), README·docs/BUILD·docs/SERVER 의 구조 설명, 패키징된 맥 서버 앱이 분리 전 것, `check-v2.js` 에서 매치가 두 파일에 걸치는 느슨한 단언 6개.
+  - 분리로 생긴 변화: 첫 접속 때 받는 파일이 5개 → 53개. 안드로이드 포트 메시지 처리기는 `android.js` 보다 뒤에 로드되는 파일의 함수를 부르지만, 포트는 페이지 로딩이 끝난 뒤 오므로 실제 문제는 없을 것으로 봅니다.
 
 ## 8. `scripts/check-split.js` 골격 (A0에서 작성)
 
