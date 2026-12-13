@@ -44,7 +44,7 @@
 - [x] A2 `log.js`, `dm.js`
 - [x] A3 `draw.js`
 - [x] A4 `markdown.js`, `emoji.js`, `image-tools.js`
-- [ ] A5 `memo.js`, `memo-fonts.js`
+- [x] A5 `memo.js`, `memo-fonts.js`
 - [ ] A6 `chat.js`
 - [ ] A7 `ai.js`
 - [ ] A8 `perms.js`, `account.js`
