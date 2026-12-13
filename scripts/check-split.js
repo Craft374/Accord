@@ -147,6 +147,14 @@ function checkServerModules() {
     if (file.startsWith("server/") && /require\("\.\.\/server(\.js)?"\)/.test(text) && !/^module\.exports = /m.test(fs.readFileSync("server.js", "utf8"))) {
       fail(`${file}: server.js 는 더 이상 아무것도 내보내지 않습니다`);
     }
+    // 맨 위의 module.exports 가 아래에서 선언되는 const 를 내보내면 로드하자마자 TDZ 오류로 서버가 안 뜬다.
+    const exportAt = text.search(/^module\.exports = /m);
+    if (exportAt >= 0) {
+      for (const name of exportsOf(file)) {
+        const declAt = text.search(new RegExp(`^(?:const|let|var|class) ${name.replace(/\$/g, "\\$")}\\b`, "m"));
+        if (declAt > exportAt) fail(`${file}: module.exports 가 아래에서 선언되는 값 ${name} 을 먼저 읽습니다(TDZ). 값은 맨 아래에서 내보내거나 빼야 합니다`);
+      }
+    }
     for (const [, names, spec] of text.matchAll(/^const \{([^}]+)\} = require\("(\.{1,2}\/[^"]+)"\);/gm)) {
       const target = resolveLocal(file, spec);
       if (!fs.existsSync(target)) fail(`${file}: ${spec} 파일이 없습니다`);
