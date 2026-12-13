@@ -53,7 +53,7 @@
 - [x] A11 `android.js`, `system-audio.js`
 - [x] A12 `screen-share.js`, `screen-view.js`
 - [x] A13 `webrtc.js`, `playback.js`
-- [ ] A14 `call-media.js`, `call-devices.js`, `audio-settings.js`
+- [x] A14 `call-media.js`, `call-devices.js`, `audio-settings.js`
 - [ ] A15 `call-health.js`, `call-stats.js`, `call-ui.js`
 - [ ] A16 클라이언트 마무리(남은 것 쓸어 담기, 낡은 배너 정리, CLAUDE.md)
 
