@@ -24,7 +24,6 @@ function setSettingsTab(tab) {
 
 // 방 목록/멤버 목록의 폭을 가장자리 드래그로 조절하고, 상단 버튼/설정으로 여닫는다.
 // 값은 localStorage 에 저장하며 설정의 "기본 폭으로 초기화" 로 되돌린다.
-// 상수는 함수 내부에 두어 init() 조기 호출로 인한 TDZ 를 피한다.
 function layoutSizingConfig() {
   return {
     rooms: { key: "accordRoomsWidth", def: 232, min: 168, max: 460, cssVar: "--rooms-w" },

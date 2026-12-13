@@ -134,7 +134,7 @@ ok(OT.apply(numbered, listOp).slice(cursorAfter - 2, cursorAfter) === "항목", 
 const repeated = OT.fromChanges(ChangeSet.of({ from: 0, insert: "1" }, 4));
 ok(repeated[0] === "1", "같은 숫자 사이 입력도 실제 위치로 보내야 함");
 
-// 3명이 무작위로 입력·삭제하고 메시지 순서가 뒤섞여도 서버와 전원이 같은 문서가 되어야 한다(app.js·server.js 와 같은 순서).
+// 3명이 무작위로 입력·삭제하고 메시지 순서가 뒤섞여도 서버와 전원이 같은 문서가 되어야 한다(public/app/memo.js·server/memo.js 와 같은 순서).
 function fuzzConvergence(rounds) {
   let seed = 20261102;
   const random = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };

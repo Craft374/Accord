@@ -22,7 +22,6 @@ function withBuildCommit(version) {
 }
 
 // 프로필 배경 그라데이션 템플릿. 키는 서버에 저장되고, 실제 CSS는 여기서 매핑한다.
-// init() 이 setBanner/renderGradientSwatches 를 부르는 시점보다 먼저 초기화돼야 하므로 파일 최상단에 둔다(TDZ 방지).
 const BANNER_GRADIENTS = [
   { key: "aurora", label: "오로라", css: "linear-gradient(135deg, #5b3fd1, #2f6fed 55%, #21c1c9)" },
   { key: "sunset", label: "노을", css: "linear-gradient(135deg, #ff7a59, #ff3d77 55%, #a83279)" },
@@ -36,7 +35,6 @@ const BANNER_GRADIENTS = [
 const BANNER_GRADIENT_MAP = Object.fromEntries(BANNER_GRADIENTS.map((g) => [g.key, g.css]));
 
 // 메모 라이브 모드 문법요소(기울임/볼드/기울임+볼드/마크기호) 색 — 개인 취향이라 방 동기화 없이 localStorage 만.
-// init() 이 bindMemoEvents 를 부르는 시점(동기 호출 경로)보다 먼저 초기화돼야 하므로 파일 최상단에 둔다(TDZ 방지, [[app-js-init-order-tdz]]).
 const MEMO_LIVE_COLOR_DEFAULTS = { em: "#dbdee1", strong: "#dbdee1", strongem: "#dbdee1", marker: "#f0b232" };
 let memoLiveColors = { ...MEMO_LIVE_COLOR_DEFAULTS };
 try {
@@ -54,7 +52,6 @@ const ROOM_TYPE_META = {
   ai: { icon: "🤖", label: "AI방" },
 };
 // 선 아이콘(방 종류 · 통화 버튼). 방 종류 색은 CSS 의 .t-<종류> 가 --t 로 준다.
-// 함수 안에 표를 두어 init 경로에서 불려도 TDZ 가 없다.
 function uiIcon(name) {
   const P = {
     memo: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',

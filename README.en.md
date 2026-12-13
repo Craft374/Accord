@@ -50,9 +50,13 @@ address in Chrome, which needs no build at all. Prebuilt downloads will come onc
 ## Project layout
 
 ```
-server.js                          signalling + UI server (no dependencies)
-data-store.js                      persistence for accounts, channels, rooms, notes
+server.js                          server boot, HTTP, WebSocket, message router (no dependencies)
+server/                            server features (auth, channels, chat, notes, canvas, …)
+data-store.js                      persistence entry point (the work lives in store/)
+store/                             persistence for accounts, channels, rooms, notes
 public/                            voice / chat / notes / canvas UI (served by the server)
+public/app.js, public/app/         client core + one file per feature
+public/styles.css, public/css/     base styles + numbered style pieces applied in order
 website/                           GitHub Pages site
 electron/                          desktop app main & preload
 shell/                             desktop app start screen (server address input)

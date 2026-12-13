@@ -1,4 +1,4 @@
-// Accord 영속 데이터 스토어 (계정/세션).
+// Accord 영속 데이터 스토어 창구: init() 과 server 쪽이 쓰는 store.x 내보내기만 둔다. 본체는 store/*.js.
 // - 순수 node:crypto + JSON 파일. 외부 의존성 없음.
 // - server-data/ 폴더에 저장되며 .gitignore 로 커밋 금지(비밀번호 해시 포함).
 const fs = require("node:fs");

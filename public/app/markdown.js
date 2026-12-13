@@ -132,7 +132,7 @@ function renderMarkdown(src, foldSet = null) {
       const idx = codeBlocks.length;
       if (body !== undefined) codeBlocks.push({ lang: (lang || "").toLowerCase(), code: body.replace(/\n$/, "") });
       else codeBlocks.push({ lang: "", code: (bare || "").replace(/^\n/, "").replace(/\n$/, "") });
-      return ` CODE${idx} `;
+      return `\u0000CODE${idx}\u0000`;
   });
   // 2) 전체 HTML 이스케이프(이후 삽입되는 태그는 우리가 만든 안전한 것뿐)
   text = escapeHtmlText(text);
@@ -169,7 +169,7 @@ function renderMemoBlocks(lines, codeBlocks, counters, foldSet) {
     const coloredLine = unwrapMemoBlockColor(lines[i]);
     const line = coloredLine.text;
     const blockColor = coloredLine.color;
-    const codeMatch = line.match(/^ CODE(\d+) $/);
+    const codeMatch = line.match(/^\u0000CODE(\d+)\u0000$/);
     const blk = codeMatch && codeBlocks[Number(codeMatch[1])];
     if (blk) {
       const langTag = blk.lang ? `<span class="md-code-lang">${escapeHtmlText(blk.lang)}</span>` : "";
@@ -416,7 +416,7 @@ function renderMemoListNodes(nodes, counters, foldSet) {
 }
 
 const DIRECT_IMAGE_URL_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
-// og:image 프록시(fetchLinkPreviewImage, server.js)를 태울 gif 사이트 호스트 화이트리스트.
+// og:image 프록시(fetchLinkPreviewImage, server/net-util.js)를 태울 gif 사이트 호스트 화이트리스트.
 // 임의 URL을 서버가 대신 fetch하면 SSRF 위험이 있어 알려진 호스트만 허용한다.
 const LINK_PREVIEW_HOSTS = new Set(["klipy.com", "www.klipy.com", "tenor.com", "www.tenor.com", "giphy.com", "www.giphy.com"]);
 

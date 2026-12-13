@@ -1,6 +1,5 @@
 // ===== 빠른 이동 (⌘K) · 메모 찾기 =====
 // 방 이름은 바로 거르고, 메모 본문은 서버(memo:search)에 묻는다. 같은 메시지로 방 미리보기 · 이 메모를 가리키는 메모도 받는다.
-// 이 섹션의 상태는 init 이후에만 쓰이도록 state 에 둔다(top-level const 는 init 에서 TDZ).
 function bindQuickSwitchEvents() {
   document.addEventListener("keydown", (event) => {
     // 맥은 ⌘K 만 쓴다(Ctrl+K 는 편집기에서 줄 끝까지 지우기).

@@ -44,9 +44,13 @@ Discord의 소통, Slack의 협업, Notion의 기록이 만나는 지점—그 �
 ## 프로젝트 구조
 
 ```
-server.js                          시그널링 + UI 서빙 서버 (의존성 없음)
-data-store.js                      계정·채널·방·메모 등 영속 데이터
+server.js                          서버 시작·HTTP·WebSocket·메시지 라우터 (의존성 없음)
+server/                            서버 기능별 처리 (인증·채널·채팅·메모·그림판 등)
+data-store.js                      영속 데이터 창구 (본체는 store/)
+store/                             계정·채널·방·메모 등 영속 데이터 저장
 public/                            통화·채팅·메모·그림판 UI (서버가 내려줌)
+public/app.js, public/app/         클라이언트 핵심 + 기능별 파일
+public/styles.css, public/css/     기본 스타일 + 번호 순서대로 덮는 스타일 조각
 website/                           GitHub Pages 공식 홈페이지
 electron/                          데스크톱 앱 메인/프리로드
 shell/                             데스크톱 앱 시작 화면 (서버 주소 입력)

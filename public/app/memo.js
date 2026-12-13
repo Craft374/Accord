@@ -718,7 +718,7 @@ function bindMemoEvents() {
   dom.memoViewEdit?.addEventListener("click", () => applyMemoView("edit"));
   dom.memoViewPreview?.addEventListener("click", () => applyMemoView("preview"));
   dom.memoViewLive?.addEventListener("click", () => applyMemoView("live"));
-  // 글꼴 드롭다운 변경 시 모두에게 공유. (옵션 채우기는 openMemoRoom 에서 지연 — MEMO_FONTS TDZ 회피)
+  // 글꼴 드롭다운 변경 시 모두에게 공유. (옵션은 openMemoRoom 에서 채운다)
   dom.memoFontSelect?.addEventListener("change", () => {
     const m = state.memo;
     if (!m || !m.writable) return;

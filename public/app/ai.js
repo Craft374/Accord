@@ -489,7 +489,7 @@ function closeAiRefMenu() {
   if (dom.aiRefMenu) { dom.aiRefMenu.hidden = true; dom.aiRefMenu.innerHTML = ""; }
 }
 
-// groupId 가 속한 최상위(맨 바깥) 그룹 id. 그룹 밖(채널 루트)이면 "". server.js topRoomGroupId 와 동일 규칙.
+// groupId 가 속한 최상위(맨 바깥) 그룹 id. 그룹 밖(채널 루트)이면 "". server/ai.js topRoomGroupId 와 동일 규칙.
 function topRoomGroupId(channel, groupId) {
   const groups = channel?.roomGroups || [];
   const byId = new Map(groups.map((g) => [g.id, g]));

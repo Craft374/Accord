@@ -1,8 +1,8 @@
-// 파일 분리(SPLIT_PLAN.md) 검사.
-//   node scripts/check-split.js                 로드 순서: index.html 태그대로 가짜 브라우저에 올리고 init() 을 부른다
+// 파일 분리 검사.
+//   node scripts/check-split.js                 로드 순서: index.html 태그대로 가짜 브라우저에 올리고 init() 을 부른다(css 조각 순서·클라 선언 안 된 이름도 본다)
 //   node scripts/check-split.js --moved <묶음>   줄 보존: HEAD 와 비교해 옮기다 사라진 줄이 없는지 (app|css|server|store)
 //   node scripts/check-split.js --imports <파일>  서버 조각에 필요한 require 머리말 출력
-// 기본 모드는 로드 순서 다음에 서버 모듈 검사(선언 안 된 이름·가져오기 규칙·부팅 순서)와 서버 스모크도 돌린다.
+// 기본 모드는 로드 순서 다음에 서버 모듈 검사(선언 안 된 이름·가져오기 규칙·부팅 순서·__dirname 기본 경로·store.x 내보내기)와 서버 스모크도 돌린다.
 const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -43,7 +43,7 @@ function checkMoved(name) {
   }
   if (!BUNDLES[name]) fail(`--moved 묶음은 app|css|server|store 중 하나입니다: ${name}`);
   const [root, dir] = BUNDLES[name];
-  // 배너·빈 줄·__dirname 줄(SPLIT_PLAN 6.1 의 허용된 수정)은 비교에서 뺀다. 같은 줄이 여러 번이면 개수까지 맞아야 한다.
+  // 배너·빈 줄·__dirname 줄(분리 때 허용된 수정)은 비교에서 뺀다. 같은 줄이 여러 번이면 개수까지 맞아야 한다.
   const count = (texts) => {
     const map = new Map();
     for (const line of texts.join("\n").split("\n")) {
@@ -72,7 +72,7 @@ function checkMoved(name) {
 // Node 모듈은 전역을 공유하지 않는다. 옮기다 require 를 빠뜨린 이름은 호출될 때에야 ReferenceError 가 나고,
 // 메시지 처리 중이면 서버가 삼켜 "잘못된 메시지입니다." 로만 보인다. 그래서 TypeScript 로 "선언 안 된 이름"을 미리 뽑는다.
 const SERVER_DIRS = ["server", "store"];
-// 값(함수가 아닌 이름)을 내보내도 되는 맨 아래층. 나머지 파일에서는 함수만 가져온다(SPLIT_PLAN 6.1).
+// 값(함수가 아닌 이름)을 내보내도 되는 맨 아래층. 나머지 파일에서는 함수만 가져온다.
 const VALUE_MODULES = new Set(["server/state.js", "server/env.js", "store/base.js"]);
 // Node 가 주는 전역. crypto 는 일부러 뺐다: 전역 crypto(webcrypto)에는 randomBytes·createHash 가 없어서
 // require("node:crypto") 를 빠뜨려도 이름은 있고 호출만 TypeError 로 죽는다.

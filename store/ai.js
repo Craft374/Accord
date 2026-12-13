@@ -63,7 +63,7 @@ function getAiDoc(roomId) {
 }
 
 // 파일을 방 지식으로 추가한다. 텍스트류 파일만 내용을 읽어 둔다(이미지 등은 메타데이터만).
-// 꽉 찼으면 null 을 돌려주고, 호출자(server.js)가 그 전에 개수를 확인해 에러로 안내한다.
+// 꽉 찼으면 null 을 돌려주고, 호출자(server/ai.js)가 그 전에 개수를 확인해 에러로 안내한다.
 function addAiFile(roomId, { url, name, mime, size, addedBy } = {}) {
   const doc = getAiDoc(roomId);
   if (doc.files.length >= AI_FILES_MAX) return null;
@@ -209,7 +209,7 @@ function buildAiReferenceBlock(refs) {
 
 // AI가 이 채널에서 할 수 있는 일 + 방 목록(rooms = [{ name, label }], 요청한 사람이 볼 수 있는 방만).
 // tree = 방 구조 글(방 관리 권한이 있을 때만 — 순서·그룹 바꾸기 안내도 그때만), stats = 통계를 볼 수 있는지(대표·관리자).
-// 지시 블록은 server.js applyAiActions 가 요청한 사람의 권한으로 실행한다.
+// 지시 블록은 server/ai.js 의 applyAiActions 가 요청한 사람의 권한으로 실행한다.
 function buildAiChannelBlock(rooms, { tree = "", stats = false } = {}) {
   const list = (Array.isArray(rooms) ? rooms : []).map((r) => `- #${r.name} (${r.label})`).join("\n") || "(없음)";
   const block = (head, body) => `\`\`\`accord:${head}\n${body}\n\`\`\``;
@@ -275,7 +275,7 @@ function toGeminiContents(messages, limit = 20) {
   const out = [];
   for (const m of recent) {
     if (!m || (m.role !== "user" && m.role !== "model")) continue;
-    // 이미지만 첨부하고 글자는 안 쓴 사용자 메시지도 살린다. 실제 이미지 데이터는 server.js 가 최신 메시지의
+    // 이미지만 첨부하고 글자는 안 쓴 사용자 메시지도 살린다. 실제 이미지 데이터는 server/ai.js 가 최신 메시지의
     // parts 에만 덧붙이므로(디스크 I/O), 지난 대화 기록에서는 파일명만 문구로 남겨 parts 가 비지 않게 한다.
     const files = m.role === "user" && Array.isArray(m.files) ? m.files : [];
     if (!m.text && !files.length) continue;

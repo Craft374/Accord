@@ -2,7 +2,6 @@
 // android/ 의 WebView 앱. 페이지를 불러올 때마다 앱이 메인 프레임에 "accordAndroid" 메시지로 control 포트를 넘긴다.
 // 페이지 → 앱: JSON 문자열 {type: "download"|"save"|"soundStart"|"soundStop"|"launcher"}
 // 앱 → 페이지: {type: "sound", state: "started"(ports[0] = PCM 포트)|"denied"|"error"|"stopped", message}
-// init 경로에서도 불리므로 상태는 var 로 둔다(TDZ 방지).
 var androidControlPort = null;
 var androidReplies = { sound: null, screen: null }; // soundStart·screenStart 응답을 기다리는 중이면 resolve 함수
 

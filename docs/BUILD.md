@@ -83,6 +83,7 @@ npm run build:android   # android/build/outputs/apk/debug/Accord-debug.apk
 
 ```bash
 npm run check   # scripts/check-v2.js — 정적 검사 + 회귀 리뷰
+                # scripts/check-split.js — 파일 로드 순서·선언 누락 검사 + 서버 스모크 테스트
 ```
 
 ## 버전 규칙

@@ -74,6 +74,7 @@ intermediate artifacts.
 
 ```bash
 npm run check   # scripts/check-v2.js — static checks + regression review
+                # scripts/check-split.js — load order & undeclared-name checks + server smoke test
 ```
 
 ## Versioning rules
