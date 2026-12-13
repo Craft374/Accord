@@ -52,7 +52,7 @@
 - [x] A10 `layout.js`, `sounds.js`, `diagnostics.js`
 - [x] A11 `android.js`, `system-audio.js`
 - [x] A12 `screen-share.js`, `screen-view.js`
-- [ ] A13 `webrtc.js`, `playback.js`
+- [x] A13 `webrtc.js`, `playback.js`
 - [ ] A14 `call-media.js`, `call-devices.js`, `audio-settings.js`
 - [ ] A15 `call-health.js`, `call-stats.js`, `call-ui.js`
 - [ ] A16 클라이언트 마무리(남은 것 쓸어 담기, 낡은 배너 정리, CLAUDE.md)
@@ -370,6 +370,7 @@ const { send, broadcastPresence } = require("./clients");           // 함수는
 ## 7. 발견한 것 (세션이 채움)
 
 - (분리 중 눈에 띈 버그·이상한 점을 날짜와 함께 한 줄씩. 고치지는 않습니다.)
+- 2026-12-13: 통화 중 서버 소켓이 끊기면 자동 재연결·재로그인은 되지만 통화방에서는 나간 상태가 됩니다(분리 전 코드도 같음). 의도인지 확인 필요.
 
 ## 8. `scripts/check-split.js` 골격 (A0에서 작성)
 
