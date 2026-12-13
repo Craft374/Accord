@@ -9,6 +9,8 @@
   "files": [
     "server.js",
     "data-store.js",
+    "server/**/*",
+    "store/**/*",
     "build-info.js",
     "public/**/*",
     "server-app/**/*",

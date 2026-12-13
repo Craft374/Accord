@@ -1,6 +1,8 @@
 // 파일 분리(SPLIT_PLAN.md) 검사.
 //   node scripts/check-split.js                 로드 순서: index.html 태그대로 가짜 브라우저에 올리고 init() 을 부른다
 //   node scripts/check-split.js --moved <묶음>   줄 보존: HEAD 와 비교해 옮기다 사라진 줄이 없는지 (app|css|server|store)
+//   node scripts/check-split.js --imports <파일>  서버 조각에 필요한 require 머리말 출력
+// 기본 모드는 로드 순서 다음에 서버 모듈 검사(선언 안 된 이름·가져오기 규칙·부팅 순서)와 서버 스모크도 돌린다.
 const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -62,6 +64,145 @@ function checkMoved(name) {
     fail(`${name} 에서 ${lost.length}줄이 사라졌거나 바뀌었습니다`);
   }
   console.log(`check-split: ${name} 줄 보존 통과 (늘어난 줄 ${added.length})`);
+}
+
+// ===== 서버 모듈 =====
+// Node 모듈은 전역을 공유하지 않는다. 옮기다 require 를 빠뜨린 이름은 호출될 때에야 ReferenceError 가 나고,
+// 메시지 처리 중이면 서버가 삼켜 "잘못된 메시지입니다." 로만 보인다. 그래서 TypeScript 로 "선언 안 된 이름"을 미리 뽑는다.
+const SERVER_DIRS = ["server", "store"];
+// 값(함수가 아닌 이름)을 내보내도 되는 맨 아래층. 나머지 파일에서는 함수만 가져온다(SPLIT_PLAN 6.1).
+const VALUE_MODULES = new Set(["server/state.js", "server/env.js", "store/base.js"]);
+// Node 가 주는 전역. crypto 는 일부러 뺐다: 전역 crypto(webcrypto)에는 randomBytes·createHash 가 없어서
+// require("node:crypto") 를 빠뜨려도 이름은 있고 호출만 TypeError 로 죽는다.
+const NODE_GLOBALS = new Set([
+  "require", "module", "exports", "__dirname", "__filename", "process", "console", "Buffer", "global",
+  "setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask",
+  "URL", "URLSearchParams", "fetch", "AbortController", "AbortSignal", "TextEncoder", "TextDecoder", "WebSocket",
+  "structuredClone", "performance", "Headers", "Request", "Response", "FormData", "Blob",
+]);
+const serverFiles = () => ["server.js", ...listJs("server"), "data-store.js", ...listJs("store")];
+
+// 파일마다 선언 안 된 이름(Node 전역 제외) → Set. typescript 가 없으면 null.
+function undeclaredNames(files) {
+  let ts;
+  try {
+    ts = require("typescript");
+  } catch {
+    console.warn("check-split 경고: typescript 가 없어 선언 안 된 이름 검사를 건너뜁니다");
+    return null;
+  }
+  // DOM 타입을 넣지 않는다(lib.es2022 만): DOM 에 있는 crypto 같은 이름이 빠뜨린 require 를 가리지 않게.
+  const program = ts.createProgram(files, {
+    allowJs: true, checkJs: true, noEmit: true, types: [], lib: ["lib.es2022.d.ts"],
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, skipLibCheck: true,
+  });
+  const result = new Map(files.map((f) => [f, new Set()]));
+  for (const file of files) {
+    const source = program.getSourceFile(path.resolve(file));
+    for (const d of ts.getPreEmitDiagnostics(program, source)) {
+      const text = ts.flattenDiagnosticMessageText(d.messageText, "\n");
+      const name = /^Cannot find name '([^']+)'/.exec(text)?.[1];
+      if (name && !NODE_GLOBALS.has(name)) result.get(file).add(name);
+    }
+  }
+  return result;
+}
+
+// 최상위 선언 이름 → 종류("function" | "value"). require 로 받은 이름은 따로 표시한다.
+function topLevelDecls(file) {
+  const decls = new Map();
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    let m = /^(?:async )?function\*? ?([\w$]+)/.exec(line);
+    if (m) { decls.set(m[1], { kind: "function", line }); continue; }
+    m = /^(?:const|let|var|class) ([\w$]+)/.exec(line);
+    if (m) decls.set(m[1], { kind: /= require\(/.test(line) ? "require" : "value", line });
+  }
+  return decls;
+}
+
+const exportsOf = (file) => {
+  const m = /^module\.exports = \{([^}]*)\}/m.exec(fs.readFileSync(file, "utf8"));
+  return m ? new Set(m[1].split(",").map((s) => s.split(":")[0].trim()).filter(Boolean)) : null;
+};
+const resolveLocal = (from, spec) => {
+  const p = path.relative(ROOT, path.resolve(path.dirname(from), spec)).split(path.sep).join("/");
+  return p.endsWith(".js") ? p : `${p}.js`;
+};
+
+function checkServerModules() {
+  const files = serverFiles();
+  for (const dir of SERVER_DIRS) {
+    if (!fs.existsSync(dir)) continue;
+    const builder = JSON.parse(fs.readFileSync("server-app/electron-builder.json", "utf8"));
+    if (!builder.files.includes(`${dir}/**/*`)) fail(`server-app/electron-builder.json 의 files 에 "${dir}/**/*" 가 없습니다(패키징된 서버 앱만 죽습니다)`);
+  }
+  for (const file of files) {
+    const text = fs.readFileSync(file, "utf8");
+    const inSub = file.includes("/");
+    if (inSub && /__dirname(?!, "\.\.")/.test(text)) fail(`${file}: 하위 폴더의 __dirname 은 바로 뒤에 , ".." 를 붙여 저장소 루트를 가리켜야 합니다`);
+    if (file.startsWith("store/") && /require\("\.\.\/data-store(\.js)?"\)/.test(text)) fail(`${file}: store 조각은 data-store.js 를 require 하지 않습니다(로드 중에는 빈 객체)`);
+    if (file.startsWith("server/") && /require\("\.\.\/server(\.js)?"\)/.test(text) && !/^module\.exports = /m.test(fs.readFileSync("server.js", "utf8"))) {
+      fail(`${file}: server.js 는 더 이상 아무것도 내보내지 않습니다`);
+    }
+    for (const [, names, spec] of text.matchAll(/^const \{([^}]+)\} = require\("(\.{1,2}\/[^"]+)"\);/gm)) {
+      const target = resolveLocal(file, spec);
+      if (!fs.existsSync(target)) fail(`${file}: ${spec} 파일이 없습니다`);
+      const exported = exportsOf(target);
+      const decls = topLevelDecls(target);
+      for (const raw of names.split(",")) {
+        const name = raw.split(":")[0].trim();
+        if (!name) continue;
+        if (!exported?.has(name)) fail(`${file}: ${target} 의 module.exports 에 ${name} 이 없습니다`);
+        if (!VALUE_MODULES.has(target) && decls.get(name)?.kind !== "function") fail(`${file}: ${target} 에서 함수가 아닌 ${name} 을 가져옵니다(값은 state.js·env.js·base.js 에서만)`);
+      }
+    }
+  }
+  // 부팅 순서: loadServerEnvFiles() 전에는 server/env.js 말고 server/ 아래 파일을 require 하지 않는다(state.js 상수가 process.env 를 읽는다).
+  const serverText = fs.readFileSync("server.js", "utf8");
+  const bootAt = serverText.search(/^loadServerEnvFiles\(\);/m);
+  if (bootAt < 0) fail("server.js 최상위에서 loadServerEnvFiles() 를 부르지 않습니다");
+  for (const [, spec] of serverText.slice(0, bootAt).matchAll(/require\("\.\/server\/([^"]+)"\)/g)) {
+    if (!/^env(\.js)?$/.test(spec)) fail(`server.js: loadServerEnvFiles() 전에 server/${spec} 를 require 합니다(환경 변수를 읽기 전에 상수가 평가됩니다)`);
+  }
+  const missing = undeclaredNames(files);
+  if (missing) {
+    for (const [file, names] of missing) if (names.size) fail(`${file}: 선언 안 된 이름 ${[...names].join(", ")} (require 머리말 누락)`);
+  }
+  console.log(`check-split: 서버 모듈 통과 (${files.length}개 파일)`);
+}
+
+// --imports <파일>: 그 파일에 필요한 require 머리말을 선언한 파일별로 묶어 출력한다.
+function printImports(target) {
+  if (!target || !fs.existsSync(target)) fail(`--imports 대상 파일이 없습니다: ${target}`);
+  const files = [...new Set([...serverFiles(), target])];
+  const missing = undeclaredNames(files);
+  if (!missing) fail("typescript 가 없어 --imports 를 쓸 수 없습니다");
+  const byFile = new Map();
+  const lines = [];
+  const unknown = [];
+  for (const name of [...missing.get(target)].sort()) {
+    const owner = files.find((f) => f !== target && topLevelDecls(f).has(name));
+    if (!owner) { unknown.push(name); continue; }
+    const decl = topLevelDecls(owner).get(name);
+    if (decl.kind === "require") {
+      // 모듈 require 줄은 그대로 옮긴다(상대 경로만 대상 파일 기준으로).
+      lines.push(decl.line.replace(/require\("(\.{1,2}\/[^"]+)"\)/, (all, spec) => {
+        let rel = path.relative(path.dirname(target), resolveLocal(owner, spec)).split(path.sep).join("/");
+        if (!rel.startsWith(".")) rel = `./${rel}`;
+        return `require("${rel.replace(/\.js$/, "")}${spec.endsWith(".js") ? ".js" : ""}")`;
+      }));
+      continue;
+    }
+    if (!byFile.has(owner)) byFile.set(owner, []);
+    byFile.get(owner).push(name);
+  }
+  for (const [owner, names] of byFile) {
+    let rel = path.relative(path.dirname(target), owner).split(path.sep).join("/").replace(/\.js$/, owner === "server.js" || owner === "data-store.js" ? ".js" : "");
+    if (!rel.startsWith(".")) rel = `./${rel}`;
+    lines.push(`const { ${names.join(", ")} } = require("${rel}");`);
+  }
+  console.log(lines.join("\n"));
+  if (unknown.length) console.error(`어디에도 선언되지 않은 이름: ${unknown.join(", ")}`);
 }
 
 // ===== 로드 순서 =====
@@ -146,8 +287,16 @@ async function checkLoadOrder() {
 }
 
 const movedAt = process.argv.indexOf("--moved");
+const importsAt = process.argv.indexOf("--imports");
 if (movedAt >= 0) {
   checkMoved(process.argv[movedAt + 1] || "");
+} else if (importsAt >= 0) {
+  printImports(process.argv[importsAt + 1] || "");
 } else {
-  checkLoadOrder().then(() => process.exit(0), (error) => fail(error.stack || String(error)));
+  checkLoadOrder().then(() => {
+    checkServerModules();
+    // 서버를 임시 데이터로 띄워 한 바퀴 돌린다(scripts/smoke-server.js). 실패하면 그 출력이 그대로 보인다.
+    execFileSync(process.execPath, ["scripts/smoke-server.js"], { stdio: "inherit" });
+    process.exit(0);
+  }, (error) => fail(error.stack || String(error))).catch(() => fail("서버 스모크 실패"));
 }

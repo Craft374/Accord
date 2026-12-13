@@ -23,7 +23,10 @@ const syntaxTargets = [
   "server-app/preload.js",
   "server-app/renderer.js",
   "scripts/check-split.js",
+  "scripts/smoke-server.js",
+  "data-store.js",
   ...fs.readdirSync("public/app").filter((f) => f.endsWith(".js")).map((f) => `public/app/${f}`),
+  ...["server", "store"].filter((dir) => fs.existsSync(dir)).flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => `${dir}/${f}`)),
 ];
 
 let failed = false;
@@ -47,8 +50,10 @@ const css = ["public/styles.css", ...fs.readdirSync("public/css").filter((f) => 
 const worklet = fs.readFileSync("public/noise-gate-worklet.js", "utf8");
 const main = fs.readFileSync("electron/main.js", "utf8");
 const preload = fs.readFileSync("electron/preload.js", "utf8");
-const server = fs.readFileSync("server.js", "utf8");
-const dataStore = fs.readFileSync("data-store.js", "utf8");
+// 서버는 server.js + server/*.js, 저장소는 data-store.js + store/*.js 로 나뉜다(SPLIT_PLAN.md). 이어 붙여 검사한다.
+const joinFiles = (root, dir) => [root, ...(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".js")).sort().map((f) => `${dir}/${f}`) : [])].map((f) => fs.readFileSync(f, "utf8")).join("\n");
+const server = joinFiles("server.js", "server");
+const dataStore = joinFiles("data-store.js", "store");
 const programWorklet = fs.readFileSync("public/program-audio-worklet.js", "utf8");
 const helperSource = fs.readFileSync("native/windows-process-loopback/Program.cs", "utf8");
 const serverEnvExample = fs.readFileSync("server.env.example", "utf8");

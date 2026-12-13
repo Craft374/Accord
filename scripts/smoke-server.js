@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+// 서버 스모크: 임시 데이터 폴더·빈 포트로 server.js 를 띄워 가입부터 DM 까지 한 바퀴 돌리고,
+// 서버를 다시 켜서 저장된 것이 남아 있는지 본다. 실제 server-data/ 는 건드리지 않는다.
+//   node scripts/smoke-server.js           결과만
+//   node scripts/smoke-server.js --print   단계별로 받은 메시지 종류(분리 전후 비교용)
+// 메시지 처리 중 예외는 서버가 삼키고 "잘못된 메시지입니다." 로 답하므로, 오류 응답이 하나라도 오면 실패다.
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+
+const ROOT = path.join(__dirname, "..");
+const PRINT = process.argv.includes("--print");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+
+function fail(message) {
+  console.error(`smoke-server 실패: ${message}`);
+  process.exitCode = 1;
+  throw new Error(message);
+}
+
+function freePort() {
+  return new Promise((resolve) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); });
+  });
+}
+
+async function startServer(dataDir, port) {
+  // 인증서 경로를 못 만드는 곳으로 줘서 HTTP 로 뜨게 한다(자체서명 인증서 생성·신뢰 문제 없이).
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", ACCORD_DATA_DIR: dataDir, SSL_CERT_FILE: "/dev/null/smoke-cert.pem", SSL_KEY_FILE: "/dev/null/smoke-key.pem" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  for (let i = 0; i < 100 && !/Local: http/.test(out); i++) {
+    if (child.exitCode !== null) fail(`서버가 바로 종료됐습니다:\n${out}`);
+    await sleep(100);
+  }
+  if (!/Local: http/.test(out)) fail(`서버가 10초 안에 뜨지 않았습니다:\n${out}`);
+  return { child, output: () => out };
+}
+
+async function stopServer(srv) {
+  srv.child.kill("SIGTERM");
+  for (let i = 0; i < 50 && srv.child.exitCode === null && srv.child.signalCode === null; i++) await sleep(100);
+  if (srv.child.exitCode === null && srv.child.signalCode === null) srv.child.kill("SIGKILL");
+}
+
+function connect(port, label) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/signal`);
+  const inbox = [];
+  const waiters = [];
+  ws.addEventListener("message", (e) => {
+    const msg = JSON.parse(e.data);
+    inbox.push(msg);
+    for (const w of [...waiters]) w();
+  });
+  const c = {
+    label,
+    inbox,
+    open: new Promise((resolve, reject) => { ws.addEventListener("open", resolve); ws.addEventListener("error", () => reject(new Error(`${label} 소켓 연결 실패`))); }),
+    send: (msg) => ws.send(JSON.stringify(msg)),
+    close: () => ws.close(),
+    // msg 를 보내고 want 종류 중 하나가 올 때까지 기다린다. 그 사이 받은 종류를 단계 기록에 남긴다.
+    // since: 이 위치부터 받은 것을 본다(다른 소켓의 동작으로 먼저 도착하는 메시지를 놓치지 않게).
+    async request(step, msg, want, ms = 5000, since = inbox.length) {
+      const from = since;
+      if (msg) c.send(msg);
+      const found = await new Promise((resolve) => {
+        const check = () => {
+          const hit = inbox.slice(from).find((m) => want.includes(m.type));
+          if (hit) { waiters.splice(waiters.indexOf(check), 1); clearTimeout(timer); resolve(hit); }
+        };
+        const timer = setTimeout(() => { waiters.splice(waiters.indexOf(check), 1); resolve(null); }, ms);
+        waiters.push(check);
+        check();
+      });
+      await sleep(150); // 뒤따라 오는 응답(오류 포함)까지 모은다
+      const got = inbox.slice(from);
+      lines.push(`${label} ${step}: ${[...new Set(got.map((m) => m.type).filter((t) => t !== "hello"))].sort().join(" ")}`); // hello 는 접속 직후라 도착 시점이 들쭉날쭉하다
+      const bad = got.find((m) => m.type === "error" || /-error$/.test(m.type));
+      if (bad) fail(`${label} ${step}: 오류 응답 ${bad.type} "${bad.message || ""}"`);
+      if (!found) fail(`${label} ${step}: ${want.join("|")} 응답이 오지 않았습니다 (받은 것: ${got.map((m) => m.type).join(", ") || "없음"})`);
+      return found;
+    },
+  };
+  return c;
+}
+
+async function main() {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "accord-smoke-"));
+  const port = await freePort();
+  let srv;
+  try {
+    srv = await startServer(dataDir, port);
+    const turn = /^ICE: TURN (?!not configured)/m.test(srv.output()) ? "TURN 있음" : "TURN 없음"; // server.env 를 부팅 순서대로 읽었는지 보는 표시
+    lines.push(`부팅: ${turn}`);
+    const envHasTurn = ["server.env", ".env"].some((f) => fs.existsSync(path.join(ROOT, f)) && /^TURN_URLS?=/m.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
+    if (envHasTurn && turn !== "TURN 있음") fail("server.env 에 TURN 이 있는데 서버가 못 읽었습니다(loadServerEnvFiles 가 상수 평가보다 늦음)");
+
+    const version = await (await fetch(`http://127.0.0.1:${port}/version`)).text();
+    if (!/\d+\.\d+\.\d+/.test(version)) fail(`/version 응답이 이상합니다: ${version.slice(0, 120)}`);
+    const index = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    if (!index.includes('src="app.js"')) fail("GET / 가 public/index.html 을 주지 않습니다(PUBLIC_DIR 경로)");
+
+    const A = connect(port, "A");
+    const B = connect(port, "B");
+    await A.open; await B.open;
+    const passA = `smoke-${Date.now()}-a`;
+    const a = await A.request("가입", { type: "register", username: "smokea", password: passA, displayName: "스모크A" }, ["auth-ok"]);
+    const b = await B.request("가입", { type: "register", username: "smokeb", password: `${passA}-b`, displayName: "스모크B" }, ["auth-ok"]);
+    await A.request("채널 생성", { type: "channel:create", name: "스모크 채널" }, ["channel-selected"]);
+    const channel = A.inbox.filter((m) => m.type === "channels").pop().channels.find((ch) => ch.name === "스모크 채널");
+    if (!channel) fail("만든 채널이 채널 목록에 없습니다");
+    await B.request("채널 참가", { type: "channel:join", code: channel.inviteCode }, ["channel-selected", "channels"]);
+
+    const rooms = {};
+    for (const roomType of ["memo", "voice", "chat", "draw", "table", "log", "ai"]) {
+      await A.request(`방 추가 ${roomType}`, { type: "channel:add-room", channelId: channel.id, name: `스모크-${roomType}`, roomType, parentGroupId: "" }, ["channels"]);
+      const list = A.inbox.filter((m) => m.type === "channels").pop().channels.find((ch) => ch.id === channel.id).rooms;
+      rooms[roomType] = list.find((r) => r.name === `스모크-${roomType}`)?.id;
+      if (!rooms[roomType]) fail(`${roomType} 방이 목록에 없습니다`);
+    }
+
+    await A.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
+    await A.request("메모 입력", { type: "memo:op", roomId: rooms.memo, rev: 0, ops: ["스모크 메모"] }, ["memo:op", "memo:ack"]);
+    await A.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
+    await A.request("채팅 보내기", { type: "chat:send", roomId: rooms.chat, text: "스모크 채팅" }, ["chat:message"]);
+    const draw = await A.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
+    const layerId = draw.doc?.layers?.[0]?.id;
+    if (!layerId) fail("draw:state 에 레이어가 없습니다");
+    await B.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
+    const strokeMark = B.inbox.length;
+    A.send({ type: "draw:stroke", roomId: rooms.draw, layerId, stroke: { id: "smoke-stroke", tool: "pen", points: [[0, 0], [10, 10]] } });
+    await B.request("그림 획 받기", null, ["draw:stroke"], 5000, strokeMark);
+    await A.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
+    await A.request("화이트보드 메모", { type: "table:add", roomId: rooms.table, kind: "note", x: 10, y: 10 }, ["table:item"]);
+    await A.request("로그 열기", { type: "log:open", roomId: rooms.log }, ["log:history"]);
+    await A.request("AI방 열기", { type: "ai:open", roomId: rooms.ai }, ["ai:state", "ai:models"]);
+    await A.request("통화 입장", { type: "join-room", roomId: rooms.voice }, ["joined"]);
+    await B.request("통화 입장", { type: "join-room", roomId: rooms.voice }, ["joined"]);
+    await A.request("통화 나가기", { type: "leave-room" }, ["presence", "channels", "peer-left", "left"], 1500).catch(() => {});
+    const dmMark = B.inbox.length;
+    await A.request("DM 보내기", { type: "dm:send", userId: b.user.id, text: "스모크 DM" }, ["dm:message"]);
+    await B.request("DM 받기", null, ["dm:message"], 5000, dmMark);
+    A.close(); B.close();
+
+    await sleep(2500); // 저장 지연(메모 1.5초, 그림·화이트보드·통계 2초)이 지나 디스크에 쓰이게
+    await stopServer(srv);
+    const firstOut = srv.output();
+    srv = await startServer(dataDir, port);
+    const A2 = connect(port, "A재시작");
+    await A2.open;
+    await A2.request("로그인", { type: "login", username: "smokea", password: passA }, ["auth-ok"]);
+    const memo = await A2.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
+    if (memo.text !== "스모크 메모") fail(`재시작 뒤 메모 내용이 다릅니다: ${JSON.stringify(memo.text)}`);
+    const chat = await A2.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
+    if (!JSON.stringify(chat).includes("스모크 채팅")) fail("재시작 뒤 채팅이 사라졌습니다");
+    const draw2 = await A2.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
+    if (!JSON.stringify(draw2.doc).includes("smoke-stroke")) fail("재시작 뒤 그림 획이 사라졌습니다");
+    const table = await A2.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
+    if (!JSON.stringify(table).includes('"note"')) fail("재시작 뒤 화이트보드 메모가 사라졌습니다");
+    const dm = await A2.request("DM 열기", { type: "dm:open", userId: b.user.id }, ["dm:history"]);
+    if (!JSON.stringify(dm).includes("스모크 DM")) fail("재시작 뒤 DM 이 사라졌습니다");
+    A2.close();
+    await sleep(200);
+
+    const allOut = firstOut + srv.output();
+    if (/처리하지 못한 예외|ReferenceError|TypeError|저장 실패/.test(allOut)) fail(`서버 출력에 예외가 있습니다:\n${allOut}`);
+    if (PRINT) console.log(lines.join("\n"));
+    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 메모·채팅·그림·화이트보드·DM 유지)`);
+  } finally {
+    if (srv) await stopServer(srv);
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  if (!process.exitCode) console.error(`smoke-server 실패: ${error.stack || error}`);
+  if (PRINT) console.log(lines.join("\n"));
+  process.exitCode = 1;
+});

@@ -62,7 +62,7 @@
 - [x] B2 조각 11~17 (B1만 자르면 styles.css에 남은 4807줄~ 규칙이 02~10보다 앞에 로드돼 캐스케이드가 바뀌므로 B1과 한 번에 잘랐습니다)
 
 **C. `server.js` → `server/*.js`**
-- [ ] C0 서버 배선(모듈 검사, 서버 스모크, 패키징 목록) — 코드 이동 없음
+- [x] C0 서버 배선(모듈 검사, 서버 스모크, 패키징 목록) — 코드 이동 없음
 - [ ] C1 `env.js`, `state.js`, `net-util.js`
 - [ ] C2 `stats.js`, `clients.js`
 - [ ] C3 `log.js`, `dm.js`, `chat.js`
