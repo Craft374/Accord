@@ -5,6 +5,7 @@
 (function () {
   var o = document.getElementById("authOverlay");
   if (!o) return;
+  o.classList.add("auth-boot"); // 이 스크립트가 늦게 와도 그 전 화면은 OS 테마를 따른다(styles.css)
   var m = /^#launcher=(dark|light)$/.exec(location.hash);
   var t = m && m[1];
   try { t = t || localStorage.getItem("accordAuthTheme"); } catch (e) {}

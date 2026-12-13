@@ -4874,6 +4874,14 @@ audio,
   --a-text: #f2f3f5; --a-sub: #9a9aa6; --a-faint: #7a7a86; --a-soft: #16171a; --a-tab-on: #2c2d33;
   color-scheme: dark;
 }
+/* auth-boot.js 를 새로 받는 동안(강제 종료 뒤 첫 접속 등) 화면이 먼저 그려지면 밝은 기본색이 번쩍인다 → 그 사이엔 OS 테마를 따른다 */
+@media (prefers-color-scheme: dark) {
+  .auth-overlay:not(.auth-boot) {
+    --a-bg: #16171a; --a-card: #1f2024; --a-line: #2c2d33; --a-input-line: #34353c; --a-input: #16171a;
+    --a-text: #f2f3f5; --a-sub: #9a9aa6; --a-faint: #7a7a86; --a-soft: #16171a; --a-tab-on: #2c2d33;
+    color-scheme: dark;
+  }
+}
 .auth-overlay[hidden] { display: none; }
 .auth-overlay.auth-ready,
 .auth-overlay.auth-ready :is(.auth-card, .auth-card input, .auth-tabs, .auth-tab, .auth-server, .auth-theme) {
