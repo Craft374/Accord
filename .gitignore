@@ -43,6 +43,7 @@ coverage/
 # Internal / working docs (public repo에는 올리지 않음)
 CLAUDE.md
 DESIGN.md
+MEMO.md
 
 # OS / editor
 .DS_Store
