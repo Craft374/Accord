@@ -14,6 +14,7 @@ const ROOT = path.join(__dirname, "..");
 const PRINT = process.argv.includes("--print");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const lines = [];
+const ADMIN_PASS = `smoke-admin-${process.pid}-${Date.now()}`;
 
 function fail(message) {
   console.error(`smoke-server 실패: ${message}`);
@@ -31,7 +32,8 @@ async function startServer(dataDir, port) {
   // 인증서 경로를 못 만드는 곳으로 줘서 HTTP 로 뜨게 한다(자체서명 인증서 생성·신뢰 문제 없이).
   const child = spawn(process.execPath, ["server.js"], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", ACCORD_DATA_DIR: dataDir, SSL_CERT_FILE: "/dev/null/smoke-cert.pem", SSL_KEY_FILE: "/dev/null/smoke-key.pem" },
+    // 관리자 시드는 시험용 계정으로 덮어쓴다(server.env 의 실제 관리자 정보를 쓰지 않게).
+    env: { ...process.env, ADMIN_SEED_USERNAME: "smokeadmin", ADMIN_SEED_PASSWORD: ADMIN_PASS, ADMIN_SEED_DISPLAYNAME: "스모크관리자", PORT: String(port), HOST: "127.0.0.1", ACCORD_DATA_DIR: dataDir, SSL_CERT_FILE: "/dev/null/smoke-cert.pem", SSL_KEY_FILE: "/dev/null/smoke-key.pem" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
@@ -176,6 +178,23 @@ async function main() {
     await A.request("DM 보내기", { type: "dm:send", userId: b.user.id, text: "스모크 DM" }, ["dm:message"]);
     await B.request("DM 받기", null, ["dm:message"], 5000, dmMark);
     await B.request("DM 목록", { type: "dm:list" }, ["dm:threads"]);
+    const M = connect(port, "관리자");
+    await M.open;
+    await M.request("로그인", { type: "login", username: "smokeadmin", password: ADMIN_PASS }, ["auth-ok"]);
+    const users = await M.request("사용자 목록", { type: "admin:list-users" }, ["admin-users"]);
+    if (!JSON.stringify(users).includes("smokea")) fail("관리자 사용자 목록에 가입한 계정이 없습니다");
+    await M.request("사용자 만들기", { type: "admin:create-user", username: "smokec", password: `${ADMIN_PASS}-c`, displayName: "스모크C" }, ["admin-users"]);
+    M.close();
+    // 계정·채널 관리(C6 auth·channel)
+    await A.request("비밀번호 변경", { type: "change-password", oldPassword: passA, newPassword: `${passA}-new` }, ["auth-ok"]);
+    await A.request("프로필 수정", { type: "update-profile", displayName: "스모크A2" }, ["auth-ok"]);
+    await A.request("채널 이름 변경", { type: "channel:rename", channelId: channel.id, name: "스모크 채널2" }, ["channels"]);
+    await A.request("방 이름 변경", { type: "channel:rename-room", channelId: channel.id, roomId: rooms.log, name: "스모크-로그2" }, ["channels"]);
+    await A.request("역할 만들기", { type: "channel:create-role", channelId: channel.id, name: "스모크 역할", color: "#5865f2" }, ["channels"]);
+    const kickMark = B.inbox.length;
+    await A.request("멤버 내보내기", { type: "channel:kick", channelId: channel.id, userId: b.user.id }, ["channels"]);
+    await B.request("내보내져 목록 갱신", null, ["channels"], 5000, kickMark);
+    if (B.inbox.filter((m) => m.type === "channels").pop().channels.some((ch) => ch.id === channel.id)) fail("내보낸 멤버의 채널 목록에 채널이 남아 있습니다");
     A.close(); B.close();
 
     await sleep(2500); // 저장 지연(메모 1.5초, 그림·화이트보드·통계 2초)이 지나 디스크에 쓰이게
@@ -184,7 +203,10 @@ async function main() {
     srv = await startServer(dataDir, port);
     const A2 = connect(port, "A재시작");
     await A2.open;
-    await A2.request("로그인", { type: "login", username: "smokea", password: passA }, ["auth-ok"]);
+    const relogin = await A2.request("로그인(바뀐 비밀번호)", { type: "login", username: "smokea", password: `${passA}-new` }, ["auth-ok"]);
+    if (relogin.user.displayName !== "스모크A2") fail("재시작 뒤 프로필 이름이 다릅니다");
+    const saved = A2.inbox.filter((m) => m.type === "channels").pop()?.channels.find((ch) => ch.id === channel.id);
+    if (saved?.name !== "스모크 채널2" || !saved.rooms.some((r) => r.name === "스모크-로그2")) fail("재시작 뒤 채널·방 이름 변경이 사라졌습니다");
     const memo = await A2.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
     if (!memo.text.includes("스모크 메모") || !memo.text.includes("B:") || memo.text.length !== "스모크 메모B:".length) fail(`재시작 뒤 메모 내용이 다릅니다: ${JSON.stringify(memo.text)}`);
     const chat = await A2.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
@@ -205,7 +227,7 @@ async function main() {
     const allOut = firstOut + srv.output();
     if (/처리하지 못한 예외|ReferenceError|TypeError|저장 실패/.test(allOut)) fail(`서버 출력에 예외가 있습니다:\n${allOut}`);
     if (PRINT) console.log(lines.join("\n"));
-    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 메모·채팅·그림·화이트보드·AI 메모리·DM 유지)`);
+    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 계정·채널·메모·채팅·그림·화이트보드·AI 메모리·DM 유지)`);
   } finally {
     if (srv) await stopServer(srv);
     fs.rmSync(dataDir, { recursive: true, force: true });

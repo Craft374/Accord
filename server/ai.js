@@ -7,7 +7,7 @@ const { aiDrafts, aiModelCache, clients, drawDocs, memoDocs, memoRev, tableDocs 
 const { broadcastChat, cleanChatFiles, isRoomWritable } = require("./chat");
 const { broadcastPresence, send } = require("./clients");
 const { broadcastTable, getTableDoc, scheduleTablePersist } = require("./table");
-const { canViewRoom, notifyChannelMembers } = require("../server.js");
+const { canViewRoom, notifyChannelMembers } = require("./channel");
 const { commitMemoOp, normalizeMemoNewlines, scheduleMemoPersist } = require("./memo");
 const { roomStatsSnapshot } = require("./stats");
 
