@@ -148,7 +148,6 @@ function bindScreenViewerPinch() {
   document.addEventListener("fullscreenchange", reset);
 }
 
-// ===== 화면 공유 보기 높이 조절 =====
 // 아래 가장자리 손잡이를 위아래로 끌어 보기 높이를 줄이거나 패널 끝까지 늘린다(디스코드처럼).
 // 높이는 --screen-stage-h 로만 넣는다. 창이 줄어 자리가 모자라면 CSS(flex 줄어듦)가 보기를 줄여 도크는 밀려나지 않는다.
 // 더블클릭하면 기본 높이로, 손잡이에 포커스가 있으면 ↑/↓ 로 40px 씩 조절한다.

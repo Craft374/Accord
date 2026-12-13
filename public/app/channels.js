@@ -1,4 +1,4 @@
-// ===== 채널 · 방 · 멤버 렌더링 =====
+// ===== 채널 (렌더링 · 채널 홈 · 멤버 · 이벤트 · 모달) =====
 function reconcileCurrentChannel(preferId) {
   if (preferId && state.channels.some((c) => c.id === preferId)) {
     state.currentChannelId = preferId;
@@ -141,7 +141,6 @@ function renderRooms() {
   applyRoomFilter();
 }
 
-// ===== 채널 홈 =====
 // 방을 하나도 안 열었을 때 가운데에 보이는 화면. 서버에 따로 묻지 않고 이미 가진 것(최근 연 메모 · 접속 현황 · 안 읽음)만 쓴다.
 function readRecentMemos() {
   try { return JSON.parse(localStorage.getItem("accordRecentMemos") || "[]").filter((r) => r && r.id); } catch { return []; }
@@ -344,7 +343,6 @@ function makeBadge(text) {
   return badge;
 }
 
-// ===== 채널 이벤트 · 모달 =====
 function bindChannelEvents() {
   bindCropEvents();
   bindRoomDragEvents();

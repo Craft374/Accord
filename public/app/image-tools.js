@@ -1,4 +1,4 @@
-// ===== 이미지 크롭(정사각형) — 프로필/채널 아이콘 공용 =====
+// ===== 이미지 도구 (정사각형 크롭 · 크게 보기) =====
 const cropState = { img: null, scale: 1, fitScale: 1, offX: 0, offY: 0, dragging: false, pointerId: -1, lastX: 0, lastY: 0, onDone: null, w: 256, h: 256, wide: false };
 const CROP_SIZE = 256;
 const BANNER_CROP = { w: 960, h: 320 }; // 프로필 배경(3:1)
@@ -113,7 +113,6 @@ function renderCrop() {
   );
 }
 
-// ===== 이미지 크게 보기 + 크롭 (첨부 미리보기 확대·크롭, 커스텀 이모지 업로드 공용) =====
 let imageViewerEl = null;
 function onImageViewerKey(e) { if (e.key === "Escape") { e.stopPropagation(); closeImageViewer(); } }
 function closeImageViewer() {

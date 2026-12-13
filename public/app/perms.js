@@ -1,4 +1,4 @@
-// ===== 권한 (채널 권한 판단 · 역할/권한 모달) =====
+// ===== 권한 (채널 권한 판단 · 클라이언트 해석 · 역할/권한 모달) =====
 function currentChannel() {
   return state.channels.find((c) => c.id === state.currentChannelId) || null;
 }
@@ -60,7 +60,6 @@ function canManageRooms(channel) { return memberHasCap(channel, "manageRooms"); 
 // 공유 글꼴 업로드·삭제 권한(대표·개별허용·역할).
 function canManageFont(channel) { return memberHasCap(channel, "manageFont"); }
 
-// ===== 권한 시스템(클라이언트 해석) =====
 // 서버 data-store 의 resolveRoomPerms 와 동일한 규칙을 클라이언트에서도 계산한다
 // (방 숨김·입력 비활성화·미리보기용). 실제 강제는 서버가 담당한다.
 const rolePreview = { active: false, kind: "", id: "" }; // 미리보기: kind 'role'|'user', id
@@ -178,7 +177,6 @@ function enforceCurrentRoomMediaPerms() {
   }
 }
 
-// ===== 권한 미리보기 · 역할/권한 관리 모달 =====
 function escapeHtml(str) { return escapeHtmlText(str); }
 
 function previewTargetName(channel) {

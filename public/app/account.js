@@ -1,4 +1,4 @@
-// ===== 계정 · 인증 · 관리자 =====
+// ===== 계정 · 인증 · 관리자 · 프로필 카드 =====
 
 function bindAuthEvents() {
   dom.authTabLogin?.addEventListener("click", () => setAuthTab("login"));
@@ -688,7 +688,6 @@ function formatTimestamp(ms) {
   }
 }
 
-// ===== 프로필 카드(ID 카드) 팝오버 =====
 // 멤버 목록 · 통화 참가자 · 채팅 · DM 어디서든 유저를 누르면 뜨는 작은 카드.
 const profileCard = { el: null, userId: "", cache: new Map(), cleanup: null };
 

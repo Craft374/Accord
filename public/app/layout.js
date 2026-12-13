@@ -1,4 +1,4 @@
-// ===== 레이아웃 · 설정 창 · 단축키 =====
+// ===== 레이아웃 (설정 창 · 사이드바 폭 · 집중모드 · 단축키) =====
 function toggleSettingsModal(open) {
   if (!dom.settingsModal) return;
   dom.settingsModal.hidden = !open;
@@ -22,7 +22,6 @@ function setSettingsTab(tab) {
   if (name === "sound") renderSoundPrefs();
 }
 
-// ===== 사이드바 레이아웃(폭 조절 · 접기) =====
 // 방 목록/멤버 목록의 폭을 가장자리 드래그로 조절하고, 상단 버튼/설정으로 여닫는다.
 // 값은 localStorage 에 저장하며 설정의 "기본 폭으로 초기화" 로 되돌린다.
 // 상수는 함수 내부에 두어 init() 조기 호출로 인한 TDZ 를 피한다.
@@ -221,7 +220,6 @@ function toggleProfileModal(open) {
   }
 }
 
-// ===== 집중모드 =====
 // 채팅 · 메모장 · 그림판 · 화이트보드를 화면 가득 채우고, 상단/사이드 UI를 모두 숨긴다.
 // 상단에는 제목과 "집중모드 나가기"만 남는다.
 function focusablePanel() {

@@ -1,3 +1,4 @@
+// ===== 핵심 (상태 · DOM · 시작 · 소켓 연결 · 메시지 처리 · 공용 도우미) =====
 const desktop = window.voiceDesktop || { isDesktop: false, platform: "" };
 const serverUrl = location.origin;
 

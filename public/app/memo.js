@@ -1,8 +1,7 @@
-// ===== 공동 메모장 (OT 실시간 협업 + 커서 공유) =====
+// ===== 공동 메모장 (OT 실시간 협업 · 커서 공유 · 옆 칸) =====
 var memoPanes = []; // 메모 창(분할보기면 2개). { root, body, editorHost, preview, controller, session, ... }
 var activeMemoPane = null; // 입력·툴바가 향하는 창. state.memo 는 항상 이 창의 세션이다.
 
-// ===== 메모 옆 칸: 목차 · 이 메모를 가리키는 메모 =====
 // 오른쪽 멤버 칸 위에 붙는다. 목차는 지금 글에서 바로 뽑고, 가리키는 메모는 서버에 "[[방이름" 으로 찾는다(방이 바뀔 때만).
 function scheduleMemoSide() {
   clearTimeout(state.memoSideTimer);

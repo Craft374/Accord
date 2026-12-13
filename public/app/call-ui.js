@@ -1,4 +1,4 @@
-// ===== 통화로 부르기 =====
+// ===== 통화 화면 (통화로 부르기 · 참가자 · 컨트롤 · 통화 캡슐) =====
 function showCallRing(message) {
   if (state.currentRoom?.id === message.roomId) return;
   document.querySelector(".call-ring")?.remove();
@@ -413,7 +413,6 @@ function updateControls() {
   renderCallCapsule();
 }
 
-// ===== 통화 캡슐 =====
 // 통화 중에 다른 방을 보고 있으면 작은 통화 줄을 띄운다(보이기 여부는 CSS: body.in-call + *-open).
 // 시안 Accord-mockups/call-ui-2.html A: 손잡이 · 방 이름+물결 | 마이크 · 소리 · 공유 · 나가기.
 // 공유 버튼은 화면/컴퓨터 소리 스위치 판, 방 이름에 올려 두면 사람별 볼륨 판.
