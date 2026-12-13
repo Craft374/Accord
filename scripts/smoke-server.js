@@ -130,7 +130,11 @@ async function main() {
     await A.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
     await A.request("메모 입력", { type: "memo:op", roomId: rooms.memo, rev: 0, ops: ["스모크 메모"] }, ["memo:op", "memo:ack"]);
     await A.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
-    await A.request("채팅 보내기", { type: "chat:send", roomId: rooms.chat, text: "스모크 채팅" }, ["chat:message"]);
+    const sent = await A.request("채팅 보내기", { type: "chat:send", roomId: rooms.chat, text: "스모크 채팅" }, ["chat:message"]);
+    const extra = await A.request("채팅 하나 더", { type: "chat:send", roomId: rooms.chat, text: "지울 채팅" }, ["chat:message"]);
+    await A.request("채팅 수정", { type: "chat:edit", roomId: rooms.chat, msgId: sent.message.id, text: "스모크 채팅 수정" }, ["chat:edited"]);
+    await A.request("채팅 삭제", { type: "chat:delete", roomId: rooms.chat, msgId: extra.message.id }, ["chat:deleted"]);
+    await A.request("채팅 검색", { type: "chat:search", roomId: rooms.chat, q: "수정" }, ["chat:search-result"]);
     const draw = await A.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
     const layerId = draw.doc?.layers?.[0]?.id;
     if (!layerId) fail("draw:state 에 레이어가 없습니다");
@@ -148,6 +152,7 @@ async function main() {
     const dmMark = B.inbox.length;
     await A.request("DM 보내기", { type: "dm:send", userId: b.user.id, text: "스모크 DM" }, ["dm:message"]);
     await B.request("DM 받기", null, ["dm:message"], 5000, dmMark);
+    await B.request("DM 목록", { type: "dm:list" }, ["dm:threads"]);
     A.close(); B.close();
 
     await sleep(2500); // 저장 지연(메모 1.5초, 그림·화이트보드·통계 2초)이 지나 디스크에 쓰이게
@@ -160,7 +165,8 @@ async function main() {
     const memo = await A2.request("메모 열기", { type: "memo:open", roomId: rooms.memo }, ["memo:state"]);
     if (memo.text !== "스모크 메모") fail(`재시작 뒤 메모 내용이 다릅니다: ${JSON.stringify(memo.text)}`);
     const chat = await A2.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
-    if (!JSON.stringify(chat).includes("스모크 채팅")) fail("재시작 뒤 채팅이 사라졌습니다");
+    if (!JSON.stringify(chat).includes("스모크 채팅 수정")) fail("재시작 뒤 채팅(수정본)이 사라졌습니다");
+    if (JSON.stringify(chat).includes("지울 채팅")) fail("재시작 뒤 지운 채팅이 되살아났습니다");
     const draw2 = await A2.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
     if (!JSON.stringify(draw2.doc).includes("smoke-stroke")) fail("재시작 뒤 그림 획이 사라졌습니다");
     const table = await A2.request("화이트보드 열기", { type: "table:open", roomId: rooms.table }, ["table:state"]);
