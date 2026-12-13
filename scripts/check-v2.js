@@ -41,7 +41,7 @@ for (const target of syntaxTargets) {
   }
 }
 
-// 클라이언트는 app.js(핵심) + public/app/*.js(기능)로 나뉘어 있다(SPLIT_PLAN.md).
+// 클라이언트는 app.js(핵심) + public/app/*.js(기능)로 나뉘어 있다.
 const app = ["public/app.js", ...fs.readdirSync("public/app").filter((f) => f.endsWith(".js")).sort().map((f) => `public/app/${f}`)].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const memoEditor = fs.readFileSync("client/memo-editor.js", "utf8");
 const html = fs.readFileSync("public/index.html", "utf8");
@@ -50,10 +50,12 @@ const css = ["public/styles.css", ...fs.readdirSync("public/css").filter((f) => 
 const worklet = fs.readFileSync("public/noise-gate-worklet.js", "utf8");
 const main = fs.readFileSync("electron/main.js", "utf8");
 const preload = fs.readFileSync("electron/preload.js", "utf8");
-// 서버는 server.js + server/*.js, 저장소는 data-store.js + store/*.js 로 나뉜다(SPLIT_PLAN.md). 이어 붙여 검사한다.
+// 서버는 server.js + server/*.js, 저장소는 data-store.js + store/*.js 로 나뉜다. 이어 붙여 검사한다.
 const joinFiles = (root, dir) => [root, ...(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".js")).sort().map((f) => `${dir}/${f}`) : [])].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const server = joinFiles("server.js", "server");
 const dataStore = joinFiles("data-store.js", "store");
+// 앞뒤 두 부분이 한 함수에 있어야 하는 단언은 이어 붙인 app 대신 그 파일만 본다(파일 경계를 넘어 맞지 않게).
+const appFile = (name) => fs.readFileSync(`public/app/${name}.js`, "utf8");
 const programWorklet = fs.readFileSync("public/program-audio-worklet.js", "utf8");
 const helperSource = fs.readFileSync("native/windows-process-loopback/Program.cs", "utf8");
 const serverEnvExample = fs.readFileSync("server.env.example", "utf8");
@@ -356,7 +358,7 @@ const reviews = [
   [/desktop\.isDesktop \|\| desktop\.platform !== "darwin" \|\| dom\.systemAudioToggle\.checked/.test(app) === false, "mac mic guard does not skip while system share is checked"],
   [/dom\.systemAudioToggle\.checked && isDirectSystemAudioSupported/.test(app) === false, "system share reservation is not limited to direct capture"],
   [/return "출력 확인"/.test(app), "mac system-share output risk is surfaced"],
-  [/await replaceMicTrack\(\{ renegotiate: false \}\)[\s\S]+await renegotiatePeers\(\)/.test(app), "manual audio repair batches mic replacement and renegotiation"],
+  [/await replaceMicTrack\(\{ renegotiate: false \}\)[\s\S]+await renegotiatePeers\(\)/.test(appFile("audio-settings")), "manual audio repair batches mic replacement and renegotiation"],
   [/async function replaceMicTrack\(\{ renegotiate = true \} = \{\}\)/.test(app), "mic replacement can defer renegotiation"],
   [/needsRenegotiate && renegotiate/.test(app), "mic replacement respects deferred renegotiation"],
   [/ensureSystemBleedSuppressor\(\)[\s\S]+replaceMicTrack\(\{ renegotiate: false \}\)/.test(app), "system share mic rebuild batches renegotiation"],
@@ -366,9 +368,9 @@ const reviews = [
   [app.includes("echoCancellationToggle") === false && html.includes("echoCancellationToggle") === false, "echo cancellation toggle is fully removed"],
   [/const noiseGate = dom\.noiseSuppressionToggle\.checked/.test(app), "noise suppression toggle always enables backup noise gate"],
   [/const compressor = dom\.autoGainToggle\.checked/.test(app), "auto gain toggle always enables backup compressor"],
-  [/getMicConstraints\(\)[\s\S]+getAudioProcessingAdvancedConstraints\(noise, autoGain\)/.test(app), "mic capture requests advanced speech processing"],
+  [/getMicConstraints\(\)[\s\S]+getAudioProcessingAdvancedConstraints\(noise, autoGain\)/.test(appFile("call-media")), "mic capture requests advanced speech processing"],
   [/enforceMicProcessingConstraints\(\)[\s\S]+getLegacyWebRtcProcessingConstraints\(noise, autoGain\)/.test(app), "runtime mic constraints include chromium processing hints"],
-  [/getDisplayMedia\([\s\S]+getLegacyWebRtcProcessingConstraints\(false, false\)/.test(app), "display system audio disables chromium speech processing"],
+  [/getDisplayMedia\([\s\S]+getLegacyWebRtcProcessingConstraints\(false, false\)/.test(appFile("system-audio")), "display system audio disables chromium speech processing"],
   [/getSystemInputConstraints\(\)[\s\S]+getLegacyWebRtcProcessingConstraints\(false, false\)/.test(app), "virtual system audio disables chromium speech processing"],
   [/settings\.closedGain/.test(app) && /this\.closedGain/.test(worklet), "noise gate closed strength is configurable"],
   [/function shouldUseNativeNoiseSuppression\(\) \{\s*return dom\.noiseSuppressionToggle\.checked;\s*\}/.test(app), "native noise suppression follows the toggle regardless of gate strength"],
@@ -386,7 +388,7 @@ const reviews = [
   [/수신 \$\{Math\.round\(levelPercent\)\}% \/ 송신/.test(app), "quality panel shows send mic level"],
   [/function stopMicOnly\(\) \{[\s\S]+stopMicMeters\(\)/.test(app), "mic replacement stops old raw and send meters"],
   [/state\.liveEchoGuard\.sendMicLevel = 0/.test(app), "send mic level is reset when mic stops"],
-  [/function stopMeters\(\) \{[\s\S]+stopMicMeters\(\)/.test(app), "global meter cleanup includes mic meters"],
+  [/function stopMeters\(\) \{[\s\S]+stopMicMeters\(\)/.test(appFile("call-devices")), "global meter cleanup includes mic meters"],
   [/if \(role === "system"\) return;[\s\S]+if \(!sender\.getStats\)/.test(app), "system silence does not trigger byte-stall repair"],
   [/applySinkToAudio\(audio\)\.finally\(\(\) =>/.test(app), "remote playback waits for sink selection before play"],
   [/state\.outputSink\.failed = true;[\s\S]+lastError = "failed"/.test(app), "sink apply failure is recorded"],
@@ -403,7 +405,7 @@ const reviews = [
   [/playback\.levelProbe = startPlaybackLevelProbe/.test(app), "remote playback probe starts with playback"],
   [/ensurePlaybackPipeline\(playback\)[\s\S]+gainNode\.connect\(context\.destination\)[\s\S]+playback\.audio\.volume = 0/.test(app), "remote playback uses stable gain pipeline"],
   [/playback\.pipeline\.context\.resume\(\)[\s\S]+playback\.audio\.play\(\)/.test(app), "boosted remote volume resumes audio context before play"],
-  [/getMaxRemotePlaybackLevel\(\)[\s\S]+outputLevel/.test(app), "echo guard uses post-volume remote playback level"],
+  [/getMaxRemotePlaybackLevel\(\)[\s\S]+outputLevel/.test(appFile("call-devices")), "echo guard uses post-volume remote playback level"],
   [html.includes("clientLogOutput") && html.includes("copyLogButton") && app.includes("addClientLog") && app.includes("getClientLogText"), "client diagnostic log panel can copy and clear logs"],
   [app.includes("callSessionId") && app.includes("call-session-start") && app.includes("sid="), "client diagnostic logs include session id"],
   [app.includes("signal-send") && app.includes("signal-received") && app.includes("getSignalPayloadKind"), "client logs signal send and receive kinds"],
@@ -812,7 +814,7 @@ const reviews = [
   ],
   [
     // #참조 메뉴를 개수로 자르면 그룹 뒤쪽 방이 목록에서 사라진다(메뉴는 스크롤로 전부 보여준다).
-    /function updateAiRefMenu\(\) \{(?![\s\S]*?\.slice\(0, \d+\)[\s\S]*?\nfunction renderAiRefMenu)[\s\S]*?\nfunction renderAiRefMenu\(\) \{[\s\S]*?scrollIntoView\(\{ block: "nearest" \}\)/.test(app),
+    /function updateAiRefMenu\(\) \{(?![\s\S]*?\.slice\(0, \d+\)[\s\S]*?\nfunction renderAiRefMenu)[\s\S]*?\nfunction renderAiRefMenu\(\) \{[\s\S]*?scrollIntoView\(\{ block: "nearest" \}\)/.test(appFile("ai")),
     "AI방 #참조 메뉴는 방 개수를 자르지 않고 선택 항목을 스크롤해 보여준다",
   ],
   [
