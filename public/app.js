@@ -77,6 +77,7 @@ function uiIcon(name) {
     fit: '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>',
     x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    cast: '<path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>',
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
     end: '<path d="M3.5 9.5a16 16 0 0 1 17 0v3.2c0 .9-.7 1.6-1.6 1.6h-2.3c-.8 0-1.5-.6-1.6-1.4l-.2-1.4a12 12 0 0 0-5.6 0l-.2 1.4c-.1.8-.8 1.4-1.6 1.4H5.1c-.9 0-1.6-.7-1.6-1.6z"/>',
   };
@@ -151,6 +152,10 @@ const state = {
   programAudioProcess: null,
   programAudioSilenceTimer: 0,
   peerVolumes: readStoredPeerVolumes(),
+  peerVolumeBeforeMute: {}, // 막대 아이콘으로 끈 볼륨을 되돌릴 값("peerId:role" → %)
+  capsuleSig: "", // 캡슐 마크업이 같으면 다시 그리지 않는다(게이지·열린 판·끌던 막대 유지)
+  capsuleMixTimer: 0,
+  meterPaintAt: 0,
   soundPrefs: readSoundPrefs(),
   mutedRooms: readMutedRooms(),
   localStream: null,
@@ -790,9 +795,30 @@ function bindEvents() {
   dom.muteButton.addEventListener("click", toggleMute);
   dom.deafenButton?.addEventListener("click", toggleDeafen);
   dom.callCapsule?.addEventListener("pointerdown", startCapsuleDrag);
+  bindVolumeLines(dom.callCapsule);
+  bindVolumeLines(dom.participantList);
+  // 방 이름에 올려 두면 테두리 게이지(CSS 0.5초)가 한 바퀴 찬 뒤 사람별 볼륨 판이 열린다.
+  dom.callCapsule?.addEventListener("animationend", (event) => {
+    if (event.animationName === "capsule-ring") dom.callCapsule.classList.add("mix-open");
+  });
+  // 이름·판 밖으로 나가면 0.3초 뒤 닫는다. 판 안 막대를 끄는 중이면 그대로 둔다.
+  document.addEventListener("pointerover", (event) => {
+    const cap = dom.callCapsule;
+    if (!cap?.classList.contains("mix-open")) return;
+    clearTimeout(state.capsuleMixTimer);
+    if (event.target?.closest?.(".call-capsule-room, .call-capsule-pop.mix")) return;
+    state.capsuleMixTimer = setTimeout(() => {
+      if (!cap.querySelector(".call-capsule-pop.mix input:active")) cap.classList.remove("mix-open");
+    }, 300);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!event.target?.closest?.("#callCapsule")) dom.callCapsule?.classList.remove("share-open");
+  }, true);
   dom.callCapsule?.addEventListener("click", (event) => {
     if (dom.callCapsule.dataset.dragged) return; // 끌어 옮기고 놓은 것 — 버튼 누름이 아니다
     const act = event.target?.closest?.("[data-cap]")?.dataset.cap;
+    if (act === "sharemenu") dom.callCapsule.classList.toggle("share-open");
+    if (act === "call" || act === "watch") dom.callCapsule.classList.remove("mix-open", "share-open");
     if (act === "call") showCallView();
     else if (act === "mute") toggleMute();
     else if (act === "deafen") toggleDeafen();
@@ -912,6 +938,7 @@ function bindEvents() {
     openParticipantMenu(peer, { x: event.clientX, y: event.clientY });
   });
   dom.participantList.addEventListener("click", (event) => {
+    if (event.target?.closest?.(".vol-line")) return; // 막대·아이콘 조절은 bindVolumeLines 가 받는다
     const more = event.target?.closest?.("[data-participant-more]");
     if (more) {
       const peer = state.peers.get(more.closest("[data-peer-id]")?.dataset.peerId);
@@ -11743,15 +11770,11 @@ function openChatMsgMenu(msg, anchor, pos) {
 // 남아있던 contextmenu 리스너가 "새로 연" 메뉴를 곧바로 닫아 첫 1회만 보이는 버그가 있었다.
 // → 열 때 등록한 리스너를 close 시 반드시 정리(chatCtxCleanup)하도록 바꿔 재우클릭도 정상 동작.
 let chatCtxCleanup = null;
-function openChatContextMenu(items, pos, head = null) {
+function openChatContextMenu(items, pos) {
   closeChatContextMenu();
   const menu = document.createElement("div");
   menu.className = "chat-msg-menu";
   menu.id = "chatContextMenu";
-  if (head) {
-    menu.classList.add("has-head");
-    menu.append(head);
-  }
   for (const it of items) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -19011,12 +19034,13 @@ function renderParticipants() {
   }
   // 인원수에 맞춰 칸이 화면을 꽉 채우게 열 수를 정한다(1명 1열, 2~4명 2열, 5~9명 3열 …).
   dom.participantList.style.setProperty("--cols", String(Math.ceil(Math.sqrt(state.peers.size + 1))));
+  paintPeerVolumes();
   updateParticipantMeters();
   renderCallCapsule();
 }
 
-// 통화 칸 하나(시안 Accord-mockups/call-ui.html): 사람마다 다른 색 바탕 · 큰 얼굴(말하면 초록 링) · 왼쪽 아래 이름표.
-// 이름표 안에 마이크 꺼짐·소리 공유 아이콘. 볼륨·프로필·관리는 오른쪽 위 ⋯(우클릭도 같음).
+// 통화 칸 하나(시안 Accord-mockups/call-ui-2.html): 사람마다 다른 색 바탕 · 큰 얼굴(말하면 초록 링) ·
+// 아래 받침에 이름표와 소리 막대 두 줄(목소리 · 컴퓨터 소리). 남의 막대는 곧 볼륨 조절기. 프로필·관리는 ⋯(우클릭도 같음).
 // 화면 공유 중이면 LIVE, 아직 안 보는 공유는 칸 전체가 "화면 보기" 버튼.
 function appendParticipant({ id, name, note = "", muted = false, sharing = false, self = false, peer = null, userId = "" }) {
   const card = document.createElement("div");
@@ -19034,7 +19058,6 @@ function appendParticipant({ id, name, note = "", muted = false, sharing = false
 
   const tag = document.createElement("span");
   tag.className = "participant-tag";
-  if (muted) tag.insertAdjacentHTML("beforeend", `<span class="participant-muted" title="마이크 꺼짐">${uiIcon("micoff")}</span>`);
   const title = document.createElement("strong");
   title.textContent = name;
   if (userId) {
@@ -19045,8 +19068,11 @@ function appendParticipant({ id, name, note = "", muted = false, sharing = false
   tag.append(title);
   const small = [self ? "(나)" : "", note].filter(Boolean).join(" · ");
   if (small) tag.insertAdjacentHTML("beforeend", `<small>${escapeHtml(small)}</small>`);
-  tag.insertAdjacentHTML("beforeend", `<span class="participant-sound" title="컴퓨터 소리 공유 중">${uiIcon("snd")}</span>`);
-  card.append(avatar, tag);
+  const foot = document.createElement("div");
+  foot.className = "participant-foot";
+  foot.append(tag);
+  foot.insertAdjacentHTML("beforeend", `<div class="participant-levels">${volumeLineHtml(peer, "mic", muted)}${volumeLineHtml(peer, "system")}</div>`);
+  card.append(avatar, foot);
 
   const watching = peer && sharing && state.selectedScreenPeerId === peer.id;
   if (sharing) card.insertAdjacentHTML("beforeend", `<span class="participant-live">${watching ? "보는 중" : "LIVE"}</span>`);
@@ -19058,20 +19084,80 @@ function appendParticipant({ id, name, note = "", muted = false, sharing = false
       card.dataset.screenPeerId = peer.id;
       card.insertAdjacentHTML("beforeend", `<button class="participant-watch" type="button">${uiIcon("eye")}화면 보기</button>`);
     }
-    card.insertAdjacentHTML("beforeend", `<button class="participant-more" type="button" data-participant-more title="더 보기" aria-label="더 보기">${uiIcon("more")}</button>`);
+    if (participantMenuItems(peer).length) card.insertAdjacentHTML("beforeend", `<button class="participant-more" type="button" data-participant-more title="더 보기" aria-label="더 보기">${uiIcon("more")}</button>`);
   }
   dom.participantList.append(card);
 }
 
-// 참가자 ⋯ 메뉴(⋯ 버튼·우클릭 공용): 위에 이 사람 볼륨 두 줄, 아래 프로필 · 관리 항목.
+// 소리 막대 한 줄. 남(peer)이면 막대가 곧 볼륨 조절기(0~200%, 흰 손잡이), 나(peer 없음)는 소리만 보인다.
+// 소리 크기(--lv)는 updateParticipantMeters, 볼륨(--vr · % 글자)은 paintPeerVolumes 가 칠한다.
+function volumeLineHtml(peer, role, muted = false) {
+  const icon = role === "mic" ? (muted ? "micoff" : "mic") : "snd";
+  const label = role === "mic" ? "목소리" : "컴퓨터 소리";
+  if (!peer) return `<div class="vol-line${muted ? " off" : ""}" data-role="${role}"><span class="vol-ico" title="${label}">${uiIcon(icon)}</span><span class="vol-track"><i class="vol-level"></i></span></div>`;
+  const id = escapeHtml(peer.id);
+  return `<div class="vol-line${muted ? " src-muted" : ""}" data-role="${role}" data-vol-peer="${id}">` +
+    `<button class="vol-ico" type="button" data-vol-mute title="${label} 끄기 · 켜기" aria-label="${escapeHtml(peer.name)} ${label} 끄기 · 켜기">${uiIcon(icon)}</button>` +
+    `<span class="vol-track" title="끌거나 휠로 조절 · 두 번 누르면 100%"><i class="vol-level"></i><input type="range" min="0" max="200" step="5" aria-label="${escapeHtml(peer.name)} ${label} 크기"></span><em></em></div>`;
+}
+
+function paintPeerVolumes() {
+  document.querySelectorAll(".vol-line[data-vol-peer]").forEach((line) => {
+    const v = getPeerVolume(line.dataset.volPeer, line.dataset.role);
+    line.style.setProperty("--vr", String(v / 200));
+    line.classList.toggle("changed", v !== 100);
+    line.classList.toggle("zero", v === 0);
+    line.classList.toggle("off", v === 0 || line.classList.contains("src-muted"));
+    const input = line.querySelector("input");
+    if (input && Number(input.value) !== v) input.value = String(v);
+    line.querySelector("em").textContent = `${v}%`;
+  });
+}
+
+function changePeerVolume(peerId, role, value) {
+  setPeerVolume(peerId, role, value);
+  const peer = state.peers.get(peerId);
+  if (peer) applyPlaybackVolume(peer.remote[role]);
+  paintPeerVolumes();
+}
+
+// 막대 조절: 끌기(range) · 휠 5%씩 · 두 번 누르면 100% · 아이콘은 끄기/되돌리기. 통화 칸과 캡슐 판이 같이 쓴다.
+function bindVolumeLines(root) {
+  if (!root) return;
+  const lineOf = (event) => event.target?.closest?.(".vol-line[data-vol-peer]");
+  root.addEventListener("input", (event) => {
+    const line = lineOf(event);
+    if (line && event.target.type === "range") changePeerVolume(line.dataset.volPeer, line.dataset.role, event.target.value);
+  });
+  root.addEventListener("wheel", (event) => {
+    const line = lineOf(event);
+    if (!line || !event.deltaY) return;
+    event.preventDefault();
+    const { volPeer, role } = line.dataset;
+    changePeerVolume(volPeer, role, getPeerVolume(volPeer, role) + (event.deltaY < 0 ? 5 : -5));
+  }, { passive: false });
+  root.addEventListener("dblclick", (event) => {
+    const line = lineOf(event);
+    if (line && event.target.type === "range") changePeerVolume(line.dataset.volPeer, line.dataset.role, 100);
+  });
+  root.addEventListener("click", (event) => {
+    const line = event.target?.closest?.("[data-vol-mute]") && lineOf(event);
+    if (!line) return;
+    const { volPeer, role } = line.dataset;
+    const key = `${volPeer}:${role}`;
+    const v = getPeerVolume(volPeer, role);
+    if (v) state.peerVolumeBeforeMute[key] = v;
+    changePeerVolume(volPeer, role, v ? 0 : state.peerVolumeBeforeMute[key] || 100);
+  });
+}
+
+// 참가자 ⋯ 메뉴(⋯ 버튼·우클릭 공용): 프로필 · (대표자면) 관리. 볼륨은 칸의 소리 막대에서 바로 조절한다.
 function openParticipantMenu(peer, pos) {
-  const head = document.createElement("div");
-  head.className = "participant-menu-vols";
-  for (const [role, label] of [["mic", "목소리"], ["system", "컴퓨터"]]) {
-    const row = makeParticipantVolumeControl(peer, role, label);
-    row.querySelector("input").addEventListener("input", (e) => updatePeerVolumeFromInput(e.target));
-    head.append(row);
-  }
+  const items = participantMenuItems(peer);
+  if (items.length) openChatContextMenu(items, pos);
+}
+
+function participantMenuItems(peer) {
   const items = [];
   if (peer.userId) {
     items.push({ label: "프로필 보기", action: () => {
@@ -19090,7 +19176,7 @@ function openParticipantMenu(peer, pos) {
     }
     items.push({ label: "통화방에서 내보내기", danger: true, action: () => handleCallModeration("kick", peer.id) });
   }
-  openChatContextMenu(items, pos, head);
+  return items;
 }
 
 // 현재 통화가 속한 채널(권한 판단용). state.currentChannelId 가 아니라 통화방 채널을 쓴다.
@@ -19128,43 +19214,39 @@ function handleCallModeration(action, peerId) {
   }
 }
 
-function makeParticipantVolumeControl(peer, role, labelText) {
-  const row = document.createElement("label");
-  row.className = "participant-volume";
-  const label = document.createElement("span");
-  label.textContent = labelText;
-  const input = document.createElement("input");
-  input.type = "range";
-  input.min = "0";
-  input.max = "200";
-  input.step = "5";
-  input.value = String(getPeerVolume(peer.id, role));
-  input.dataset.peerId = peer.id;
-  input.dataset.peerVolumeRole = role;
-  const value = document.createElement("b");
-  value.textContent = `${input.value}%`;
-  row.append(label, input, value);
-  return row;
-}
-
 function updateParticipantMeters() {
-  // 말하는 중이면 얼굴에 초록 링(talking), 컴퓨터 소리가 나오면 이름 옆 음표(sound-on).
-  const setLevel = (cardSelector, kind, level) => {
-    dom.participantList?.querySelector(cardSelector)?.classList.toggle(kind === "mic" ? "talking" : "sound-on", (level || 0) * 420 > 8);
-  };
-
-  setLevel('[data-participant-id="local"]', "mic", state.liveEchoGuard.sendMicLevel || 0);
-  setLevel('[data-participant-id="local"]', "system", state.liveEchoGuard.systemLevel || 0);
+  // 말하는 중이면 얼굴에 초록 링(talking) — 통화 칸과 캡슐 볼륨 판 둘 다.
+  const talking = (level) => (level || 0) * 420 > 8;
+  dom.participantList?.querySelector('[data-participant-id="local"]')?.classList.toggle("talking", talking(state.liveEchoGuard.sendMicLevel));
 
   let remoteMicLevel = 0;
   for (const peer of state.peers.values()) {
     const mic = peer.remote.mic?.level || 0;
-    const system = peer.remote.system?.level || 0;
     remoteMicLevel = Math.max(remoteMicLevel, mic);
-    setLevel(`[data-peer-id="${cssEscape(peer.id)}"]`, "mic", mic);
-    setLevel(`[data-peer-id="${cssEscape(peer.id)}"]`, "system", system);
+    const sel = `[data-peer-id="${cssEscape(peer.id)}"]`;
+    dom.participantList?.querySelector(sel)?.classList.toggle("talking", talking(mic));
+    dom.callCapsule?.querySelector(`.call-capsule-mixr${sel}`)?.classList.toggle("talking", talking(mic));
   }
   dom.remoteMeter?.style?.setProperty("--level", `${Math.min(100, Math.round(remoteMicLevel * 420))}%`);
+
+  // 소리 막대 · 캡슐 물결: 여러 소리 루프가 매 프레임 부르므로 30fps 정도로만 칠한다.
+  const now = performance.now();
+  if (now - state.meterPaintAt < 33) return;
+  state.meterPaintAt = now;
+  const norm = (level) => Math.min(1, (level || 0) * 4.2);
+  for (const root of [dom.participantList, dom.callCapsule]) {
+    root?.querySelectorAll(".vol-line").forEach((line) => {
+      const role = line.dataset.role;
+      const level = line.dataset.volPeer
+        ? state.peers.get(line.dataset.volPeer)?.remote[role]?.level
+        : role === "mic" ? state.liveEchoGuard.sendMicLevel : state.liveEchoGuard.systemLevel;
+      line.style.setProperty("--lv", norm(level).toFixed(2));
+    });
+  }
+  const loud = norm(Math.max(remoteMicLevel, state.liveEchoGuard.sendMicLevel || 0));
+  dom.callCapsule?.querySelectorAll(".call-capsule-eq i").forEach((bar, i) => {
+    bar.style.setProperty("--h", (loud * [0.6, 1, 0.75, 0.45][i] * (0.7 + Math.random() * 0.3)).toFixed(2));
+  });
 }
 
 async function enterScreenFullscreen() {
@@ -19636,39 +19718,53 @@ function updateControls() {
 }
 
 // ===== 통화 캡슐 =====
-// 통화 중에 다른 방을 보고 있으면 아래에 작은 통화 줄을 띄운다(보이기 여부는 CSS: body.in-call + *-open).
+// 통화 중에 다른 방을 보고 있으면 작은 통화 줄을 띄운다(보이기 여부는 CSS: body.in-call + *-open).
+// 시안 Accord-mockups/call-ui-2.html A: 손잡이 · 방 이름+물결 | 마이크 · 소리 · 공유 · 나가기.
+// 공유 버튼은 화면/컴퓨터 소리 스위치 판, 방 이름에 올려 두면 사람별 볼륨 판.
 function renderCallCapsule() {
   const cap = dom.callCapsule;
   if (!cap) return;
   const room = state.currentRoom;
-  if (!room) { cap.innerHTML = ""; return; }
+  if (!room) {
+    cap.innerHTML = "";
+    state.capsuleSig = "";
+    cap.classList.remove("mix-open", "share-open");
+    return;
+  }
   const channel = state.channels.find((c) => c.id === room.channelId);
-  const label = room.channelId !== state.currentChannelId && channel ? `${room.name} · ${channel.name}` : room.name;
+  const label = escapeHtml(room.channelId !== state.currentChannelId && channel ? `${room.name} · ${channel.name}` : room.name);
   const share = getActiveScreenShares().find((s) => s.id !== "local");
   const watching = share && state.selectedScreenPeerId && state.selectedScreenPeerId !== "local";
-  cap.innerHTML = `
-    <button class="call-capsule-info" type="button" data-cap="call" title="통화 화면으로"><b></b><small class="call-capsule-time"></small></button>
-    <button class="call-capsule-faces" type="button" data-cap="call" title="통화 화면으로"></button>
-    ${share && !watching ? '<button class="call-capsule-share" type="button" data-cap="watch"></button>' : ""}
+  const soundOk = !dom.systemAudioAction?.hidden;
+  const sharing = Number(Boolean(state.screenSharing)) + Number(soundOk && Boolean(state.systemSharing));
+  const peers = [...state.peers.values()];
+  const html = `
+    <span class="call-capsule-grip" title="끌어서 옮기기"><svg viewBox="0 0 8 16" aria-hidden="true"><circle cx="2" cy="3" r="1.3"/><circle cx="6" cy="3" r="1.3"/><circle cx="2" cy="8" r="1.3"/><circle cx="6" cy="8" r="1.3"/><circle cx="2" cy="13" r="1.3"/><circle cx="6" cy="13" r="1.3"/></svg></span>
+    <button class="call-capsule-room" type="button" data-cap="call" aria-label="통화 화면으로">${share && !watching ? '<span class="call-capsule-live"></span>' : ""}<b>${label}</b><span class="call-capsule-eq"><i></i><i></i><i></i><i></i></span><svg class="call-capsule-ring" aria-hidden="true"><rect pathLength="100"/></svg></button>
     <span class="call-capsule-sep"></span>
     <button class="call-capsule-btn${state.muted ? " off" : ""}" type="button" data-cap="mute" title="${state.muted ? "마이크 켜기" : "마이크 끄기"} (Ctrl+Shift+M)">${uiIcon(state.muted ? "micoff" : "mic")}</button>
     <button class="call-capsule-btn${state.deafened ? " off" : ""}" type="button" data-cap="deafen" title="${state.deafened ? "소리 켜기" : "소리 끄기"}">${uiIcon(state.deafened ? "spkoff" : "spk")}</button>
-    <button class="call-capsule-btn${state.screenSharing ? " on" : ""}" type="button" data-cap="share" title="${state.screenSharing ? "화면 공유 끄기" : "내 화면 공유"}">${uiIcon("scr")}</button>
-    ${dom.systemAudioAction?.hidden ? "" : `<button class="call-capsule-btn${state.systemSharing ? " on" : ""}" type="button" data-cap="sound" title="${state.systemSharing ? "컴퓨터 소리 공유 끄기" : "컴퓨터 소리 공유"}"${dom.systemAudioToggle?.disabled ? " disabled" : ""}>${uiIcon("snd")}</button>`}
-    <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">${uiIcon("end")}</button>`;
-  cap.querySelector(".call-capsule-info b").textContent = label;
-  cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
-  if (share && !watching) cap.querySelector(".call-capsule-share").textContent = `${share.name} 화면 공유 · 보기`;
-  const faces = cap.querySelector(".call-capsule-faces");
-  const people = state.presence[room.id] || [];
-  for (const occ of people.slice(0, 5)) {
-    const face = document.createElement("span");
-    face.className = "call-capsule-face";
-    face.title = occ.name;
-    setAvatar(face, channel?.members?.find((m) => m.id === occ.userId) || { displayName: occ.name });
-    faces.append(face);
+    <button class="call-capsule-btn${sharing ? " on" : ""}" type="button" data-cap="sharemenu" title="${sharing ? "공유 중" : "공유"}">${uiIcon("cast")}${sharing > 1 ? '<span class="call-capsule-cnt">2</span>' : ""}</button>
+    <button class="call-capsule-btn end" type="button" data-cap="leave" title="통화 나가기">${uiIcon("end")}</button>
+    <div class="call-capsule-pop share">
+      <button class="call-capsule-row${state.screenSharing ? " on" : ""}" type="button" data-cap="share">${uiIcon("scr")}내 화면 공유<span class="call-capsule-tg"></span></button>
+      ${soundOk ? `<button class="call-capsule-row${state.systemSharing ? " on" : ""}" type="button" data-cap="sound"${dom.systemAudioToggle?.disabled ? " disabled" : ""}>${uiIcon("snd")}컴퓨터 소리 공유<span class="call-capsule-tg"></span></button>` : ""}
+    </div>
+    <div class="call-capsule-pop mix">
+      <div class="call-capsule-mixh"><b>${label}</b><span class="call-capsule-time"></span>${share && !watching ? `<button type="button" data-cap="watch">${uiIcon("eye")}${escapeHtml(share.name)} 화면 보기</button>` : ""}</div>
+      ${peers.map((p) => `<div class="call-capsule-mixr" data-peer-id="${escapeHtml(p.id)}"><span class="call-capsule-face"></span><b>${escapeHtml(p.name)}</b><div class="participant-levels">${volumeLineHtml(p, "mic", Boolean(p.remoteStatus?.mic?.muted))}${volumeLineHtml(p, "system")}</div></div>`).join("")}
+      <div class="call-capsule-hint">${peers.length ? "끌거나 휠 · 두 번 누르면 100% · 아이콘 누르면 끄기" : "아직 혼자입니다."}</div>
+    </div>`;
+  if (state.capsuleSig !== html) {
+    cap.innerHTML = html;
+    state.capsuleSig = html;
+    cap.querySelectorAll(".call-capsule-mixr").forEach((row) => {
+      const peer = state.peers.get(row.dataset.peerId);
+      setAvatar(row.querySelector(".call-capsule-face"), channel?.members?.find((m) => m.id === peer?.userId) || { displayName: peer?.name });
+    });
+    paintPeerVolumes();
   }
-  if (people.length > 5) faces.append(el("span", "call-capsule-more", `+${people.length - 5}`));
+  cap.querySelector(".call-capsule-time").textContent = callCapsuleTime();
   placeCallCapsule();
 }
 // 캡슐은 .layout 안에서 지금 보이는 가운데 칸(채팅 · 메모 · 그림판 …)의 아래 가운데에 뜬다.
@@ -19716,11 +19812,13 @@ function placeCallCapsule() {
   const wasTop = document.body.classList.contains("capsule-top");
   document.body.classList.toggle("capsule-top", v === "t");
   if (wasTop !== (v === "t")) remeasureMemoEditors();
+  cap.classList.toggle("anchor-right", h === "r");
 }
 // 캡슐을 끌어 옮기고, 놓으면 가장 가까운 자리(위/아래 × 왼·가운데·오른)로 붙는다.
 function startCapsuleDrag(event) {
   const cap = dom.callCapsule;
-  if (event.button !== 0 || !cap) return;
+  if (event.button !== 0 || !cap || !event.target?.closest?.(".call-capsule-grip")) return; // 손잡이(⋮⋮)만 잡힌다
+  event.preventDefault();
   const scale = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
   const sx = event.clientX, sy = event.clientY;
   const x0 = cap.offsetLeft, y0 = cap.offsetTop; // left 가 가운데 x(translateX(-50%)는 offset 에 안 잡힘)
@@ -19838,8 +19936,14 @@ function savePeerVolumes() {
   localStorage.setItem("voiceChatPeerVolumes", JSON.stringify(state.peerVolumes));
 }
 
+// 사람별 볼륨은 계정(userId) 기준으로 저장한다 — 연결 id 는 접속마다 바뀌어 다음 통화에 초기화된다.
+// shortcut: 같은 계정의 두 기기는 볼륨 하나를 같이 쓴다, 기기별로 나눠야 하면 키에 기기 구분을 더할 것.
+function peerVolumeKey(peerId) {
+  return state.peers.get(peerId)?.userId || peerId;
+}
+
 function getPeerVolume(peerId, role) {
-  const value = Number(state.peerVolumes?.[peerId]?.[role]);
+  const value = Number(state.peerVolumes?.[peerVolumeKey(peerId)]?.[role]);
   if (Number.isFinite(value)) return Math.max(0, Math.min(200, value));
   return 100;
 }
@@ -19847,24 +19951,14 @@ function getPeerVolume(peerId, role) {
 function setPeerVolume(peerId, role, value) {
   if (!peerId || (role !== "mic" && role !== "system")) return;
   const percent = Math.max(0, Math.min(200, Number(value) || 0));
-  state.peerVolumes[peerId] = {
+  const key = peerVolumeKey(peerId);
+  state.peerVolumes[key] = {
     mic: getPeerVolume(peerId, "mic"),
     system: getPeerVolume(peerId, "system"),
-    ...(state.peerVolumes[peerId] || {}),
+    ...(state.peerVolumes[key] || {}),
     [role]: percent,
   };
   savePeerVolumes();
-}
-
-function updatePeerVolumeFromInput(input) {
-  const peerId = input.dataset.peerId;
-  const role = input.dataset.peerVolumeRole;
-  setPeerVolume(peerId, role, input.value);
-  const value = input.parentElement?.querySelector("b");
-  if (value) value.textContent = `${getPeerVolume(peerId, role)}%`;
-  const peer = state.peers.get(peerId);
-  if (!peer) return;
-  applyPlaybackVolume(peer.remote[role]);
 }
 
 // 방별 알림음 음소거(권한 무관, 방 우클릭 메뉴에서 토글)
