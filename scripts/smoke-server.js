@@ -109,6 +109,9 @@ async function main() {
     if (!/\d+\.\d+\.\d+/.test(version)) fail(`/version 응답이 이상합니다: ${version.slice(0, 120)}`);
     const index = await (await fetch(`http://127.0.0.1:${port}/`)).text();
     if (!index.includes('src="app.js"')) fail("GET / 가 public/index.html 을 주지 않습니다(PUBLIC_DIR 경로)");
+    for (const file of ["/app/start.js", "/css/02-chat.css"]) {
+      if ((await fetch(`http://127.0.0.1:${port}${file}`)).status !== 200) fail(`${file} 를 내려주지 않습니다(조각 파일 경로)`);
+    }
 
     const A = connect(port, "A");
     const B = connect(port, "B");
@@ -190,6 +193,25 @@ async function main() {
     const users = await M.request("사용자 목록", { type: "admin:list-users" }, ["admin-users"]);
     if (!JSON.stringify(users).includes("smokea")) fail("관리자 사용자 목록에 가입한 계정이 없습니다");
     await M.request("사용자 만들기", { type: "admin:create-user", username: "smokec", password: `${ADMIN_PASS}-c`, displayName: "스모크C" }, ["admin-users"]);
+    // 계정·채널 저장소가 서로의 상태를 건드리는 경로: 채널 삭제·나가기, 채널 멤버인 계정 삭제
+    const C = connect(port, "C");
+    await C.open;
+    const c = await C.request("로그인", { type: "login", username: "smokec", password: `${ADMIN_PASS}-c` }, ["auth-ok"]);
+    await C.request("채널 생성", { type: "channel:create", name: "스모크 C채널" }, ["channel-selected"]);
+    const cChannel = C.inbox.filter((m) => m.type === "channels").pop().channels.find((ch) => ch.name === "스모크 C채널");
+    if (!cChannel) fail("C 가 만든 채널이 목록에 없습니다");
+    const cDelMark = C.inbox.length;
+    await C.request("채널 삭제", { type: "channel:delete", channelId: cChannel.id }, ["channels"]);
+    if (C.inbox.slice(cDelMark).filter((m) => m.type === "channels").pop().channels.some((ch) => ch.id === cChannel.id)) fail("삭제한 채널이 목록에 남아 있습니다");
+    await C.request("채널 참가", { type: "channel:join", code: channel.inviteCode }, ["channel-selected", "channels"]);
+    const cLeaveMark = C.inbox.length;
+    await C.request("채널 나가기", { type: "channel:leave", channelId: channel.id }, ["channels"]);
+    if (C.inbox.slice(cLeaveMark).filter((m) => m.type === "channels").pop().channels.some((ch) => ch.id === channel.id)) fail("나간 채널이 목록에 남아 있습니다");
+    await C.request("채널 다시 참가", { type: "channel:join", code: channel.inviteCode }, ["channel-selected", "channels"]);
+    const afterDelete = await M.request("계정 삭제", { type: "admin:delete-user", userId: c.user.id }, ["admin-users"]);
+    if (afterDelete.users.some((u) => u.id === c.user.id)) fail("삭제한 계정이 관리자 사용자 목록에 남아 있습니다");
+    if (afterDelete.channels.find((ch) => ch.id === channel.id)?.memberIds.includes(c.user.id)) fail("삭제한 계정이 채널 멤버로 남아 있습니다");
+    C.close();
     M.close();
     // 방 삭제(그 방의 메모·메시지 파일 정리)
     await A.request("임시 방 추가", { type: "channel:add-room", channelId: channel.id, name: "스모크-임시", roomType: "memo", parentGroupId: "" }, ["channels"]);
@@ -238,12 +260,19 @@ async function main() {
     const threads = await A2.request("DM 목록", { type: "dm:list" }, ["dm:threads"]);
     if (!JSON.stringify(threads).includes(b.user.id)) fail("재시작 뒤 DM 대화 목록이 사라졌습니다");
     A2.close();
+    const M2 = connect(port, "관리자재시작");
+    await M2.open;
+    await M2.request("로그인", { type: "login", username: "smokeadmin", password: ADMIN_PASS }, ["auth-ok"]);
+    const users2 = await M2.request("사용자 목록", { type: "admin:list-users" }, ["admin-users"]);
+    if (users2.users.some((u) => u.username === "smokec")) fail("재시작 뒤 삭제한 계정이 되살아났습니다");
+    if (users2.channels.some((ch) => ch.name === "스모크 C채널")) fail("재시작 뒤 삭제한 채널이 되살아났습니다");
+    M2.close();
     await sleep(200);
 
     const allOut = firstOut + srv.output();
     if (/처리하지 못한 예외|ReferenceError|TypeError|저장 실패/.test(allOut)) fail(`서버 출력에 예외가 있습니다:\n${allOut}`);
     if (PRINT) console.log(lines.join("\n"));
-    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 계정·채널·메모·채팅·그림·화이트보드·AI 메모리·DM 유지)`);
+    console.log(`smoke-server: 통과 (${lines.length}단계, ${turn}, 재시작 뒤 계정·채널·메모·채팅·그림·화이트보드·AI 메모리·DM 유지, 계정·채널 삭제 반영)`);
   } finally {
     if (srv) await stopServer(srv);
     fs.rmSync(dataDir, { recursive: true, force: true });

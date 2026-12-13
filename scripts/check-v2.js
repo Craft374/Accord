@@ -181,11 +181,12 @@ const checks = [
   [css.includes(".rolemgr-list") && css.includes("flex: 1; min-height: 0; overflow-y: auto"), "role creation row stays below the flexible role list"],
   [
     // 클라 버전은 단일 정수. package.json 은 semver("N.0.0")이고 그 major 가 CLIENT_VERSION 과 같아야 한다.
-    app.includes(`const CLIENT_VERSION = "${String(parseInt(pkg.version, 10))}"`),
+    // 버전 줄은 루트 파일에 있어야 한다: build-info.js·server-app/main.js 가 public/app.js·server.js 만 읽는다.
+    fs.readFileSync("public/app.js", "utf8").includes(`const CLIENT_VERSION = "${String(parseInt(pkg.version, 10))}"`),
     `client version constant matches package.json major (${String(parseInt(pkg.version, 10))})`,
   ],
   [
-    /const VERSION = "\d+\.\d+\.\d+"/.test(server) && preload.includes("appVersion"),
+    /const VERSION = "\d+\.\d+\.\d+"/.test(fs.readFileSync("server.js", "utf8")) && preload.includes("appVersion"),
     "server version and client app version are tracked separately",
   ],
   [

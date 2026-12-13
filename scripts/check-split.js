@@ -84,14 +84,14 @@ const NODE_GLOBALS = new Set([
 ]);
 const serverFiles = () => ["server.js", ...listJs("server"), "data-store.js", ...listJs("store")];
 
-// 파일마다 선언 안 된 이름(Node 전역 제외) → Set. typescript 가 없으면 null.
+// 파일마다 선언 안 된 이름(Node 전역 제외) → Set.
 function undeclaredNames(files) {
   let ts;
   try {
     ts = require("typescript");
   } catch {
-    console.warn("check-split 경고: typescript 가 없어 선언 안 된 이름 검사를 건너뜁니다");
-    return null;
+    // 이 검사가 빠지면 require 누락이 그 메시지를 받을 때까지 안 보인다 — 조용히 건너뛰지 않는다.
+    fail("typescript 가 없습니다(electron-builder 의존성으로 설치됨). npm install 뒤 다시 돌려 주세요");
   }
   // DOM 타입을 넣지 않는다(lib.es2022 만): DOM 에 있는 crypto 같은 이름이 빠뜨린 require 를 가리지 않게.
   const program = ts.createProgram(files, {
@@ -126,7 +126,7 @@ function topLevelDecls(file) {
 
 const exportsOf = (file) => {
   const m = /^module\.exports = \{([^}]*)\}/m.exec(fs.readFileSync(file, "utf8"));
-  return m ? new Set(m[1].split(",").map((s) => s.split(":")[0].trim()).filter(Boolean)) : null;
+  return m ? new Set(m[1].replace(/\/\/[^\n]*/g, "").split(",").map((s) => s.split(":")[0].trim()).filter(Boolean)) : null;
 };
 const resolveLocal = (from, spec) => {
   const p = path.relative(ROOT, path.resolve(path.dirname(from), spec)).split(path.sep).join("/");
@@ -190,10 +190,14 @@ function checkServerModules() {
       if (got[key] !== path.join(ROOT, rel)) fail(`${file}: 기본 ${key} 가 ${got[key]} 입니다(저장소 루트의 ${rel} 이어야 합니다)`);
     }
   }
-  const missing = undeclaredNames(files);
-  if (missing) {
-    for (const [file, names] of missing) if (names.size) fail(`${file}: 선언 안 된 이름 ${[...names].join(", ")} (require 머리말 누락)`);
+  // store.x 는 속성이라 아래 이름 검사가 못 본다: data-store.js 내보내기에서 빠지면 그 메시지만 TypeError 로 죽는다.
+  const storeExports = exportsOf("data-store.js");
+  for (const file of ["server.js", ...listJs("server")]) {
+    for (const [, name] of fs.readFileSync(file, "utf8").matchAll(/\bstore\.([A-Za-z_$][\w$]*)/g)) {
+      if (!storeExports.has(name)) fail(`${file}: store.${name} 이 data-store.js 의 module.exports 에 없습니다`);
+    }
   }
+  for (const [file, names] of undeclaredNames(files)) if (names.size) fail(`${file}: 선언 안 된 이름 ${[...names].join(", ")} (require 머리말 누락)`);
   console.log(`check-split: 서버 모듈 통과 (${files.length}개 파일)`);
 }
 
@@ -202,7 +206,6 @@ function printImports(target) {
   if (!target || !fs.existsSync(target)) fail(`--imports 대상 파일이 없습니다: ${target}`);
   const files = [...new Set([...serverFiles(), target])];
   const missing = undeclaredNames(files);
-  if (!missing) fail("typescript 가 없어 --imports 를 쓸 수 없습니다");
   const byFile = new Map();
   const lines = [];
   const unknown = [];
@@ -309,7 +312,34 @@ async function checkLoadOrder() {
     result = `init 실패: ${error.name}: ${error.message}`;
   }
   if (result !== "ok") fail(result);
+  checkClientNames(tags.filter((src) => !src.endsWith(".bundle.js")).map((src) => `public/${src}`));
   console.log(`check-split: 로드 순서 통과 (${tags.length}개 태그)`);
+}
+
+// 가짜 브라우저는 init() 까지만 돌아서 핸들러 안에서만 부르는 이름은 못 본다. 태그 전부를 전역을 공유하는
+// 스크립트 하나로 보고 "선언 안 된 이름"을 찾는다(옮기다 빠진 함수, 오타).
+const BROWSER_EXTRA_GLOBALS = new Set(["MediaStreamTrackGenerator", "module"]); // TS DOM 타입에 아직 없는 것, ot-text.js 의 Node 겸용 분기
+function checkClientNames(files) {
+  let ts;
+  try {
+    ts = require("typescript");
+  } catch {
+    fail("typescript 가 없습니다(electron-builder 의존성으로 설치됨). npm install 뒤 다시 돌려 주세요");
+  }
+  const program = ts.createProgram(files, {
+    allowJs: true, checkJs: true, noEmit: true, types: [], lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+    target: ts.ScriptTarget.ES2022, skipLibCheck: true,
+  });
+  const found = [];
+  for (const file of files) {
+    for (const d of ts.getPreEmitDiagnostics(program, program.getSourceFile(path.resolve(file)))) {
+      const name = /^Cannot find name '([^']+)'/.exec(ts.flattenDiagnosticMessageText(d.messageText, "\n"))?.[1];
+      if (!name || BROWSER_EXTRA_GLOBALS.has(name)) continue;
+      const line = d.file ? d.file.getLineAndCharacterOfPosition(d.start).line + 1 : 0;
+      found.push(`${file}:${line} ${name}`);
+    }
+  }
+  if (found.length) fail(`클라이언트에 선언 안 된 이름이 있습니다:\n  ${found.join("\n  ")}`);
 }
 
 const movedAt = process.argv.indexOf("--moved");
