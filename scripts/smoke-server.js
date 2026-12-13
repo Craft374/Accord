@@ -138,6 +138,12 @@ async function main() {
     await B.request("메모 동시 입력", { type: "memo:op", roomId: rooms.memo, rev: 0, ops: ["B:"] }, ["memo:op"]);
     await A.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
     const sent = await A.request("채팅 보내기", { type: "chat:send", roomId: rooms.chat, text: "스모크 채팅" }, ["chat:message"]);
+    // 파일 업로드 → 채팅 첨부(올린 사람 확인 = 업로드 주인 기록) → 내려받기
+    const up = await (await fetch(`http://127.0.0.1:${port}/upload`, { method: "POST", headers: { "x-auth-token": a.token, "x-file-name": "smoke.txt", "content-type": "text/plain" }, body: "스모크 파일" })).json();
+    if (!/^\/uploads\//.test(up.url || "")) fail(`업로드 실패: ${JSON.stringify(up)}`);
+    const withFile = await A.request("파일 첨부 채팅", { type: "chat:send", roomId: rooms.chat, text: "", files: [up] }, ["chat:message"]);
+    if (withFile.message.files?.[0]?.url !== up.url) fail("올린 파일이 채팅에 첨부되지 않았습니다(업로드 주인 기록)");
+    if ((await fetch(`http://127.0.0.1:${port}${up.url}`)).status !== 200) fail("올린 파일을 내려받지 못했습니다");
     const extra = await A.request("채팅 하나 더", { type: "chat:send", roomId: rooms.chat, text: "지울 채팅" }, ["chat:message"]);
     await A.request("채팅 수정", { type: "chat:edit", roomId: rooms.chat, msgId: sent.message.id, text: "스모크 채팅 수정" }, ["chat:edited"]);
     await A.request("채팅 삭제", { type: "chat:delete", roomId: rooms.chat, msgId: extra.message.id }, ["chat:deleted"]);
@@ -185,6 +191,11 @@ async function main() {
     if (!JSON.stringify(users).includes("smokea")) fail("관리자 사용자 목록에 가입한 계정이 없습니다");
     await M.request("사용자 만들기", { type: "admin:create-user", username: "smokec", password: `${ADMIN_PASS}-c`, displayName: "스모크C" }, ["admin-users"]);
     M.close();
+    // 방 삭제(그 방의 메모·메시지 파일 정리)
+    await A.request("임시 방 추가", { type: "channel:add-room", channelId: channel.id, name: "스모크-임시", roomType: "memo", parentGroupId: "" }, ["channels"]);
+    const tempId = A.inbox.filter((m) => m.type === "channels").pop().channels.find((ch) => ch.id === channel.id).rooms.find((r) => r.name === "스모크-임시").id;
+    await A.request("임시 방 메모", { type: "memo:open", roomId: tempId }, ["memo:state"]);
+    await A.request("임시 방 삭제", { type: "channel:remove-room", channelId: channel.id, roomId: tempId }, ["channels"]);
     // 계정·채널 관리(C6 auth·channel)
     await A.request("비밀번호 변경", { type: "change-password", oldPassword: passA, newPassword: `${passA}-new` }, ["auth-ok"]);
     await A.request("프로필 수정", { type: "update-profile", displayName: "스모크A2" }, ["auth-ok"]);
@@ -212,6 +223,9 @@ async function main() {
     const chat = await A2.request("채팅 열기", { type: "chat:open", roomId: rooms.chat }, ["chat:history"]);
     if (!JSON.stringify(chat).includes("스모크 채팅 수정")) fail("재시작 뒤 채팅(수정본)이 사라졌습니다");
     if (JSON.stringify(chat).includes("지울 채팅")) fail("재시작 뒤 지운 채팅이 되살아났습니다");
+    if ((await fetch(`http://127.0.0.1:${port}${up.url}`)).status !== 200) fail("재시작 뒤 올린 파일을 내려받지 못했습니다");
+    const again = await A2.request("재시작 뒤 같은 파일 첨부", { type: "chat:send", roomId: rooms.chat, text: "", files: [up] }, ["chat:message"]);
+    if (again.message.files?.[0]?.url !== up.url) fail("재시작 뒤 업로드 주인 기록이 사라졌습니다");
     const draw2 = await A2.request("그림판 열기", { type: "draw:open", roomId: rooms.draw }, ["draw:state"]);
     const drawSaved = JSON.stringify(draw2.doc);
     if (!drawSaved.includes("smoke-stroke") || drawSaved.includes("smoke-undo") || !drawSaved.includes("smokelayer")) fail("재시작 뒤 그림(획·되돌리기·레이어)이 다릅니다");
@@ -221,6 +235,8 @@ async function main() {
     if (!JSON.stringify(ai).includes("스모크 노트")) fail("재시작 뒤 AI방 메모리가 사라졌습니다");
     const dm = await A2.request("DM 열기", { type: "dm:open", userId: b.user.id }, ["dm:history"]);
     if (!JSON.stringify(dm).includes("스모크 DM")) fail("재시작 뒤 DM 이 사라졌습니다");
+    const threads = await A2.request("DM 목록", { type: "dm:list" }, ["dm:threads"]);
+    if (!JSON.stringify(threads).includes(b.user.id)) fail("재시작 뒤 DM 대화 목록이 사라졌습니다");
     A2.close();
     await sleep(200);
 
