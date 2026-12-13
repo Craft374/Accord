@@ -10295,6 +10295,12 @@ function selectChannel(channelId) {
 }
 
 function openRoom(roomId, roomType) {
+  // 다른 방을 보는 중에 새 통화방에 들어가면 화면은 두고 캡슐만 띄운다. 이미 들어간 통화방을 누르면 통화 화면.
+  const viewing = viewedRoomId();
+  if (roomType === "voice" && viewing && viewing !== state.currentRoom?.id && state.currentRoom?.id !== roomId) {
+    joinRoom(roomId);
+    return;
+  }
   document.body.classList.remove("home-open");
   dom.layout?.classList.remove("mobile-rooms-open");
   dom.toggleRoomsButton?.setAttribute("aria-pressed", "false");
