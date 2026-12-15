@@ -62,6 +62,7 @@ const serverEnvExample = fs.readFileSync("server.env.example", "utf8");
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const launcherJs = fs.readFileSync("shell/launcher.js", "utf8");
 const launcherHtml = fs.readFileSync("shell/index.html", "utf8");
+const launcherCss = fs.readFileSync("shell/styles.css", "utf8");
 const pruneDist = fs.readFileSync("scripts/prune-dist.js", "utf8");
 const startHttps = fs.readFileSync("scripts/start-https.js", "utf8");
 const hostCore = fs.readFileSync("server-app/core.js", "utf8");
@@ -280,6 +281,11 @@ const checks = [
   [!app.includes("participant-meters") && !app.includes("participant-caret") && app.includes('class="participant-more" type="button" data-participant-more') && app.includes("openParticipantMenu(peer, { x: event.clientX, y: event.clientY })") && app.includes("function setStageIconButton(") && css.includes(".call-dock-btn > span, .call-dock-leave > span { display: none; }"), "call tiles show face and name tag with a ⋯/right-click menu, icon-only dock and screen stage buttons"],
   [memoEditor.includes('{ key: "Enter", run: continueMarkupTight }') && memoEditor.includes('insert.replace(/^\\n[ \\t>]*(?=\\n)/, "")') && memoEditor.includes('new CustomEvent("accord-wikilink"'), "memo list Enter never inserts a blank line; rendered [[wikilink]] click emits accord-wikilink"],
   [html.includes('<script src="auth-boot.js"></script>') && fs.readFileSync("public/auth-boot.js", "utf8").includes("auth-pending") && app.includes('classList.remove("leaving", "auth-pending")'), "login screen paints in the right theme and waits hidden while auto-login runs"],
+  [html.indexOf('id="authOverlay"') > 0 && html.indexOf('id="authOverlay"') < html.indexOf('<main class="app">'), "login overlay comes before the app markup so the app never shows through while the page loads"],
+  [/\n\.app \{[^}]*height: calc\(100dvh[^}]*overflow: hidden;/.test(css) && !/body\.[a-z-]+ \.app \{[^}]*height:/.test(css) && /\.home-pv \{[^}]*contain: size;/.test(css), "app height is always pinned to the window and a long memo preview does not stretch home"],
+  [launcherHtml.indexOf('classList.toggle("dark"') > 0 && launcherHtml.indexOf('classList.toggle("dark"') < launcherHtml.indexOf('rel="stylesheet"'), "launcher picks light/dark before first paint (no white flash when leaving a server)"],
+  [launcherCss.includes("::-webkit-scrollbar-thumb") && /\.saved-servers \{[^}]*overflow-y: auto;/.test(launcherCss), "launcher scrolls only the saved server list with the in-app scrollbar look"],
+  [launcherCss.includes('button[type="submit"]:disabled::before') && css.includes("var(--wait, .8s)") && fs.readFileSync("public/auth-boot.js", "utf8").includes('if (m) o.style.setProperty("--wait"'), "connecting indicator shows while checking the server and keeps counting across the page switch"],
   [fs.readFileSync("scripts/prune-dist.js", "utf8").includes('"server",'), "client build cleanup keeps the server app in dist/server"],
   [app.includes('data-cap="sound"') && app.includes("async function toggleSystemAudioShare()"), "call capsule toggles computer sound share"],
   [app.includes("function volumeLineHtml(peer, role") && app.includes("bindVolumeLines(dom.participantList)") && app.includes("bindVolumeLines(dom.callCapsule)") && app.includes("return state.peers.get(peerId)?.userId || peerId;") && css.includes("@keyframes capsule-ring") && css.includes(".call-capsule.mix-open .call-capsule-pop.mix") && app.includes('closest?.(".call-capsule-grip")'), "call tiles and capsule show per-person sound bars that double as volume sliders, saved per account; capsule drags only by its grip"],

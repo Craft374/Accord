@@ -16,6 +16,8 @@
   if (window.voiceDesktop && window.voiceDesktop.getServerToken) token = true;
   if (token) {
     o.classList.add("auth-pending");
+    // 런처에서 넘어왔으면 "연결 중…" 대기를 처음부터 다시 세지 않고 페이지를 열기 시작한 때부터 이어서 센다(shell/styles.css 의 .leaving .connecting 과 같은 시각).
+    if (m) o.style.setProperty("--wait", 200 - performance.now() + "ms");
     setTimeout(function () { o.classList.remove("auth-pending"); }, 5000);
   }
 })();

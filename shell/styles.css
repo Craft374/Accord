@@ -21,6 +21,11 @@
 
 * { box-sizing: border-box; }
 
+/* 스크롤바는 앱 안(public/styles.css)과 같은 얇은 모양 — 윈도우 기본 스크롤바가 보이다가 접속하면 확 사라졌다 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--text) 18%, transparent) padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
 body {
   margin: 0;
   min-width: 420px;
@@ -32,7 +37,7 @@ body {
     BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.ready, .ready :is(.panel, input, .saved-servers button, .theme) { transition: background-color .45s, border-color .45s, color .45s; }
+.ready :is(body, .panel, input, .saved-servers button, .theme) { transition: background-color .45s, border-color .45s, color .45s; }
 
 /* 로고색 빛: 평소 가만히 있고, 라이트(위) ↔ 다크(아래)를 바꿀 때만 옮겨 간다 */
 .sky { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -87,9 +92,12 @@ button[type="submit"] { height: 44px; margin-top: 4px; border: 0; border-radius:
   box-shadow: 0 1px 2px #10182814, inset 0 1px 0 #ffffff26; }
 button[type="submit"]:hover { background: var(--accent-strong); }
 button[type="submit"]:disabled { opacity: .6; cursor: default; }
+/* 서버 확인 중(버튼이 꺼져 있는 동안) 버튼 안에서 도는 표시 */
+button[type="submit"]:disabled::before { content: ""; display: inline-block; margin-right: 8px; vertical-align: -3px; }
 
-/* 저장된 서버 목록 */
-.saved-servers { display: grid; gap: 6px; margin: 18px 0 0; padding: 16px 0 0; list-style: none; border-top: 1px solid var(--line); }
+/* 저장된 서버 목록: 많아지면 페이지가 아니라 목록만 스크롤한다(480px = 목록을 뺀 나머지 높이).
+   양옆 14px 은 스크롤바(8px)가 카드 여백에 들어가 줄 폭이 위 버튼과 같게 하려는 것 */
+.saved-servers { display: grid; gap: 6px; max-height: max(106px, calc(100vh - 480px)); margin: 18px -14px 0; padding: 16px 6px 0 14px; overflow-y: auto; scrollbar-gutter: stable; list-style: none; border-top: 1px solid var(--line); }
 .saved-servers:empty { display: none; }
 .saved-servers li { display: flex; gap: 6px; }
 .saved-servers button { height: 42px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-weight: 600; cursor: pointer; }
@@ -107,9 +115,9 @@ button[type="submit"]:disabled { opacity: .6; cursor: default; }
 .leaving :is(.sky, .theme) { opacity: 0; transition: opacity .3s; }
 /* 카드가 빠진 뒤 서버 확인·로딩 동안 비어 보이지 않게. 서버 로그인 화면(.auth-connecting)이 같은 자리에서 이어받는다 */
 .connecting { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--sub); font-size: 13px; opacity: 0; visibility: hidden; pointer-events: none; }
-/* 페이지 로딩이 길 때만 보인다(짧으면 글씨가 번쩍이기만 해서) */
-.leaving .connecting { opacity: 1; visibility: visible; transition: opacity .3s .7s; }
-.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+/* 카드가 빠지고(.3s, 이때 페이지를 열기 시작) 0.2초 뒤부터 떠오른다. 서버 페이지가 같은 시각부터 이어서 센다(public/auth-boot.js) */
+.leaving .connecting { opacity: 1; visibility: visible; transition: opacity .3s .5s; }
+.spin, button[type="submit"]:disabled::before { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .leaving .wrap, .leaving .launcher-version { opacity: 0; transform: translateY(-12px) scale(.98); transition: opacity .3s, transform .35s cubic-bezier(.4, 0, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .leaving .wrap { transform: none; } .wrap, .sky { animation: none; } }

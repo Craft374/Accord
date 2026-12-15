@@ -189,25 +189,11 @@ h3 {
   width: 100%;
   max-width: 1600px;
   margin: 0 auto;
-  min-height: calc(100vh / var(--ui-scale, 1));
-  min-height: calc(100dvh / var(--ui-scale, 1)); /* 모바일 브라우저 주소창 높이만큼 100vh가 잘리는 것 보정 */
-  padding: 0 12px 12px;
-}
-
-/* 채팅/메모/통화방을 열면 페이지 전체가 늘어나지 않고 패널 안에서 스크롤되도록
-   앱 높이를 화면에 고정한다. (통화방에서 도크가 커지면 .app 이 100vh 를 넘어
-   페이지 스크롤이 생겼다.) */
-body.chat-open .app,
-body.memo-open .app,
-body.draw-open .app,
-body.table-open .app,
-body.log-open .app,
-body.dm-open .app,
-body.in-call .app {
+  /* 앱 높이는 늘 화면에 고정하고 스크롤은 각 칸 안에서만 한다(방마다 따로 걸었더니 홈이 빠져 페이지가 통째로 늘어났다). */
   height: calc(100vh / var(--ui-scale, 1));
-  height: calc(100dvh / var(--ui-scale, 1));
-  min-height: 0;
+  height: calc(100dvh / var(--ui-scale, 1)); /* 모바일 브라우저 주소창 높이만큼 100vh가 잘리는 것 보정 */
   overflow: hidden;
+  padding: 0 12px 12px;
 }
 
 /* ─── 상단 바 ─────────────────────────────── */
@@ -495,10 +481,6 @@ body.focus-mode .topbar {
 
 body.focus-mode .app {
   max-width: none;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
   padding: 0 8px 8px;
 }
 

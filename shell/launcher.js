@@ -16,15 +16,14 @@ bindLook();
 
 // 라이트/다크 스위치(빛이 위 ↔ 아래로 옮겨 감)와 마우스 위치 빛. 서버 로그인 화면과 같은 동작.
 function bindLook() {
-  const root = document.body;
+  const root = document.documentElement; // .dark 는 index.html <head> 에서 이미 정해 둔다
   const toggle = document.querySelector("#themeToggle");
   const glow = document.querySelector("#glow");
   const setDark = (dark) => {
     root.classList.toggle("dark", dark);
     toggle?.setAttribute("aria-checked", String(dark));
   };
-  const saved = localStorage.getItem("accordAuthTheme");
-  setDark(saved ? saved === "dark" : !window.matchMedia?.("(prefers-color-scheme: light)").matches);
+  setDark(root.classList.contains("dark"));
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add("ready")));
   toggle?.addEventListener("click", () => {
     const dark = !root.classList.contains("dark");
@@ -127,7 +126,7 @@ form.addEventListener("submit", async (event) => {
       document.body.classList.add("leaving");
       // 다 빠진 뒤(바탕색만 남은 뒤) 페이지를 바꿔야 바뀌는 순간의 검은 틈이 안 보인다.
       await new Promise((resolve) => setTimeout(resolve, 300));
-      const result = await window.voiceDesktop.loadServer(url, document.body.classList.contains("dark") ? "dark" : "light");
+      const result = await window.voiceDesktop.loadServer(url, document.documentElement.classList.contains("dark") ? "dark" : "light");
       // 성공 시엔 창이 서버 페이지로 넘어가므로 아래 코드는 실행되지 않는다.
       if (!result?.ok) {
         document.body.classList.remove("leaving");

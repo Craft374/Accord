@@ -9,12 +9,6 @@
   background: var(--bg-base);
 }
 body.ai-open .ai-panel { display: flex; }
-body.ai-open .app {
-  height: 100vh;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
 body.ai-open .main-panel,
 body.ai-open .main-empty,
 body.ai-open .chat-panel,

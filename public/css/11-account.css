@@ -67,9 +67,9 @@
 @keyframes auth-sky-in { from { opacity: 0; } }
 .auth-overlay.auth-pending .auth-sky { opacity: 0; }
 /* 자동 로그인을 기다리는 동안 런처의 "연결 중…"을 같은 자리에서 이어 보여 준다 */
-/* 자동 로그인이 0.8초 안에 끝나면 아예 안 보이고(번쩍임 방지), 길어질 때만 천천히 떠오른다. 끝나면 스르르 사라진다. */
+/* 새로고침 등은 자동 로그인이 0.8초 안에 끝나면 아예 안 보인다(번쩍임 방지). 런처에서 왔으면 --wait(auth-boot.js)로 런처의 표시를 끊김 없이 잇는다. */
 .auth-connecting { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--a-sub); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .2s; }
-.auth-overlay.auth-pending:not(.leaving) .auth-connecting { opacity: 1; animation: auth-connecting-in .3s .8s backwards; }
+.auth-overlay.auth-pending:not(.leaving) .auth-connecting { opacity: 1; animation: auth-connecting-in .3s var(--wait, .8s) backwards; }
 @keyframes auth-connecting-in { from { opacity: 0; } }
 .auth-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: auth-spin .8s linear infinite; }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
