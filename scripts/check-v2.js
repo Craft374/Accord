@@ -272,6 +272,16 @@ const checks = [
   [dataStore.includes("CHANNEL_TEMPLATES") && dataStore.includes("Object.hasOwn(CHANNEL_TEMPLATES, template)") && app.includes('sendSocket({ type: "channel:create", name, template })'), "new channel picks solo/team starting rooms (whitelisted template)"],
   [app.includes("hideAuthOverlay(true);") && app.includes("if (!animate || overlay.hidden || reduce)") && !app.includes("registerPassword2"), "login screen animates out whenever it is showing (login, signup, auto-login), not on reconnect; signup has no password confirm"],
   [app.includes('localStorage.getItem("accordLastChannel")') && app.includes('localStorage.setItem("accordLastChannel", channel.id)'), "app opens the last viewed channel instead of the first one"],
+  [main.includes('webContents.on("render-process-gone"') && main.includes("mainWindow.reload();") && main.includes('app.on("child-process-gone"'), "a crashed renderer reloads instead of leaving a blank window, and crashes are logged"],
+  [app.includes("function capsuleSpot(panel") && app.includes('ghost.className = "call-capsule-ghost"') && css.includes(".call-capsule-ghost {"), "dragging the call capsule previews only the spot it will snap to"],
+  [app.includes('document.body.classList.add("call-entering")') && css.includes("body.call-entering .main-panel .participant-list"), "joining a call animates the call view in"],
+  [/\.main-panel:has\(\.screen-stage:not\(\[hidden\]\)\) \.participant-card \{[^}]*flex-direction: row/.test(css), "while watching a share the participant strip cards lay out in a row (not 09-call.css column)"],
+  [app.includes('stage.addEventListener("wheel"') && app.includes('stage.classList.toggle("img-zoomed"'), "image viewer zooms with the wheel and pans while zoomed on PC"],
+  [app.includes("function saveChatDrawerPicked()") && app.includes("data-chat-drawer-pick") && (() => {
+    const code = app.slice(app.indexOf("let crc32Table = null;"), app.indexOf("function chatDrawerRow("));
+    const { crc32 } = new Function(`${code}; return { crc32 };`)();
+    return crc32(new TextEncoder().encode("123456789")) === 0xcbf43926;
+  })(), "chat drawer picks several files and saves them as one zip (crc32 check value)"],
   [app.includes("function placeCallCapsule()") && css.includes("left: var(--cap-x, 50%);") && !css.includes(".layout { padding-bottom: 60px; }"), "call capsule floats over the bottom center of the visible main panel"],
   [app.includes("function startCapsuleDrag(event)") && app.includes('localStorage.setItem("accordCapsuleAnchor"') && app.includes(".chat-composer, .ai-composer, .dm-composer:not([hidden])") && css.includes(".call-capsule.dragging"), "call capsule sits above the chat/ai/dm composer and can be dragged to snap points"],
   [app.includes("cached.at < (state.homeStaleAt || 0)") && app.includes("state.homeStaleAt = Date.now();"), "home memo preview refreshes after leaving a memo"],

@@ -105,6 +105,11 @@ if (!app.requestSingleInstanceLock()) {
     // 트레이에 상주. 종료는 트레이 메뉴 또는 명시적 quit으로만.
   });
 
+  // GPU 등 보조 프로세스가 죽은 이유를 남긴다(화면 공유 중 창이 비는 문제 추적용).
+  app.on("child-process-gone", (_event, details) => {
+    if (details.reason !== "clean-exit") logCrash(`${details.type} ${details.reason} code=${details.exitCode} ${details.name || ""}`);
+  });
+
   app.on("before-quit", () => {
     isQuitting = true;
     stopProgramAudioCapture();
@@ -187,7 +192,24 @@ function createWindow() {
     event.preventDefault();
     mainWindow.hide();
   });
+  // 렌더러가 죽으면 창이 바탕색만 남은 채 굳어 앱을 죽여야 풀렸다 → 다시 불러온다(서버 페이지면 자동 로그인으로 돌아온다).
+  // 1분에 3번 넘게 죽으면 같은 일이 되풀이되지 않게 런처로 돌린다.
+  let crashTimes = [];
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    logCrash(`renderer ${details.reason} code=${details.exitCode}`);
+    if (details.reason === "clean-exit" || isQuitting) return;
+    const now = Date.now();
+    crashTimes = crashTimes.filter((t) => now - t < 60_000).concat(now);
+    if (crashTimes.length > 3) mainWindow.loadFile(path.join(__dirname, "../shell/index.html")).catch(() => {});
+    else mainWindow.reload();
+  });
   mainWindow.loadFile(path.join(__dirname, "../shell/index.html"));
+}
+
+// 크래시 기록: 사용자 데이터 폴더(app.getPath("userData"))의 crash.log.
+function logCrash(line) {
+  console.error("crash:", line);
+  fs.appendFile(path.join(app.getPath("userData"), "crash.log"), `${new Date().toISOString()} ${line}\n`, () => {});
 }
 
 function getWindowIcon() {

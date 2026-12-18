@@ -338,6 +338,11 @@ function updateControls() {
   const wasInCall = document.body.classList.contains("in-call");
   document.body.classList.toggle("in-call", inRoom);
   if (wasInCall !== inRoom) remeasureMemoEditors();
+  // 들어온 순간만 칸·도크가 떠오른다(채팅에서 통화 화면으로 돌아올 때는 안 움직인다)
+  if (!wasInCall && inRoom) {
+    document.body.classList.add("call-entering");
+    setTimeout(() => document.body.classList.remove("call-entering"), 800);
+  }
   if (!inRoom) document.body.classList.remove("home-open");
   const canShareSystem = isDirectSystemAudioSupported() || isVirtualSystemAudioSupported();
   const canSendScreen = isScreenShareSendSupported();
@@ -486,7 +491,18 @@ function placeCallCapsule() {
   }
   const panel = capsulePanel();
   if (!panel) return;
-  const [v, h] = /^[tb][lcr]$/.test(localStorage.getItem("accordCapsuleAnchor") || "") ? localStorage.getItem("accordCapsuleAnchor") : "bc";
+  const anchor = /^[tb][lcr]$/.test(localStorage.getItem("accordCapsuleAnchor") || "") ? localStorage.getItem("accordCapsuleAnchor") : "bc";
+  const { x, y } = capsuleSpot(panel, anchor);
+  cap.style.setProperty("--cap-x", `${x}px`);
+  cap.style.setProperty("--cap-y", `${y}px`);
+  const wasTop = document.body.classList.contains("capsule-top");
+  document.body.classList.toggle("capsule-top", anchor[0] === "t");
+  if (wasTop !== (anchor[0] === "t")) remeasureMemoEditors();
+  cap.classList.toggle("anchor-right", anchor[1] === "r");
+}
+// 자리(anchor) → 캡슐 가운데 x · 위 y(.layout 기준 CSS px).
+function capsuleSpot(panel, [v, h]) {
+  const cap = dom.callCapsule;
   const pad = 12;
   const half = cap.offsetWidth / 2;
   const x = h === "l" ? panel.offsetLeft + pad + half
@@ -502,14 +518,17 @@ function placeCallCapsule() {
     const composer = panel.querySelector(".chat-composer, .ai-composer, .dm-composer:not([hidden])");
     y = (composer ? layoutTop(composer) : layoutTop(panel) + panel.offsetHeight) - cap.offsetHeight - 10;
   }
-  cap.style.setProperty("--cap-x", `${Math.round(x)}px`);
-  cap.style.setProperty("--cap-y", `${Math.round(y)}px`);
-  const wasTop = document.body.classList.contains("capsule-top");
-  document.body.classList.toggle("capsule-top", v === "t");
-  if (wasTop !== (v === "t")) remeasureMemoEditors();
-  cap.classList.toggle("anchor-right", h === "r");
+  return { x: Math.round(x), y: Math.round(y) };
+}
+// 지금 캡슐 위치에서 가장 가까운 자리.
+function capsuleAnchorAt(panel) {
+  const cap = dom.callCapsule;
+  const rel = (cap.offsetLeft - panel.offsetLeft) / panel.offsetWidth;
+  const mid = cap.offsetTop + cap.offsetHeight / 2;
+  return (mid < layoutTop(panel) + panel.offsetHeight / 2 ? "t" : "b") + (rel < 1 / 3 ? "l" : rel > 2 / 3 ? "r" : "c");
 }
 // 캡슐을 끌어 옮기고, 놓으면 가장 가까운 자리(위/아래 × 왼·가운데·오른)로 붙는다.
+// 끄는 동안엔 놓으면 붙을 자리 하나만 흐린 윤곽(.call-capsule-ghost)으로 보인다.
 function startCapsuleDrag(event) {
   const cap = dom.callCapsule;
   if (event.button !== 0 || !cap || !event.target?.closest?.(".call-capsule-grip")) return; // 손잡이(⋮⋮)만 잡힌다
@@ -517,31 +536,40 @@ function startCapsuleDrag(event) {
   const scale = Number(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
   const sx = event.clientX, sy = event.clientY;
   const x0 = cap.offsetLeft, y0 = cap.offsetTop; // left 가 가운데 x(translateX(-50%)는 offset 에 안 잡힘)
+  const panel = capsulePanel();
   let dragging = false;
+  let ghost = null;
   const move = (e) => {
     const dx = (e.clientX - sx) / scale, dy = (e.clientY - sy) / scale;
     if (!dragging) {
       if (Math.hypot(dx, dy) < 5) return; // 살짝 흔들린 클릭은 버튼 누름으로 둔다
       dragging = true;
       cap.classList.add("dragging");
+      if (panel) {
+        ghost = document.createElement("div");
+        ghost.className = "call-capsule-ghost";
+        ghost.style.width = `${cap.offsetWidth}px`;
+        ghost.style.height = `${cap.offsetHeight}px`;
+        cap.before(ghost);
+      }
     }
     cap.style.setProperty("--cap-x", `${Math.round(x0 + dx)}px`);
     cap.style.setProperty("--cap-y", `${Math.round(y0 + dy)}px`);
+    if (ghost) {
+      const { x, y } = capsuleSpot(panel, capsuleAnchorAt(panel));
+      ghost.style.left = `${x}px`;
+      ghost.style.top = `${y}px`;
+    }
   };
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
+    ghost?.remove();
     if (!dragging) return;
     cap.dataset.dragged = "1";
     setTimeout(() => delete cap.dataset.dragged, 0); // 놓을 때 따라오는 click 한 번만 막는다
-    const panel = capsulePanel();
-    if (panel) {
-      const rel = (cap.offsetLeft - panel.offsetLeft) / panel.offsetWidth;
-      const mid = cap.offsetTop + cap.offsetHeight / 2;
-      const v = mid < layoutTop(panel) + panel.offsetHeight / 2 ? "t" : "b";
-      localStorage.setItem("accordCapsuleAnchor", v + (rel < 1 / 3 ? "l" : rel > 2 / 3 ? "r" : "c"));
-    }
+    if (panel) localStorage.setItem("accordCapsuleAnchor", capsuleAnchorAt(panel));
     cap.classList.remove("dragging");
     placeCallCapsule(); // 붙는 자리로 미끄러져 간다(CSS transition)
   };

@@ -161,6 +161,43 @@ function openImageViewer(opts) {
   // 터치: 확대할 방법이 없어 이미지를 탭하면 원본 크기(1:1)로 보고 한 손가락으로 끌어 본다.
   if (!o.crop && matchMedia("(hover: none) and (pointer: coarse)").matches) {
     img.addEventListener("click", () => stage.classList.toggle("zoomed"));
+  } else if (!o.crop) {
+    // PC: 휠로 커서 자리를 키우고(1~8배) 키운 동안엔 끌어서 옮긴다. 두 번 누르면 맞춤 ↔ 2.5배.
+    let s = 1, tx = 0, ty = 0;
+    const paint = () => {
+      if (s <= 1) { s = 1; tx = 0; ty = 0; }
+      img.style.transform = s > 1 ? `translate(${tx}px, ${ty}px) scale(${s})` : "";
+      stage.classList.toggle("img-zoomed", s > 1);
+    };
+    // 화면 좌표 → 스테이지 안 좌표. body 의 UI 배율(zoom) 때문에 비율을 곱한다.
+    const ratio = () => stage.offsetWidth / (stage.getBoundingClientRect().width || 1);
+    const zoomAt = (ns, e) => {
+      const r = stage.getBoundingClientRect(), k = ratio();
+      const px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k;
+      ns = Math.min(8, Math.max(1, ns));
+      tx = px - (px - tx) * ns / s;
+      ty = py - (py - ty) * ns / s;
+      s = ns;
+      paint();
+    };
+    stage.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(s * Math.exp(-e.deltaY * 0.0015), e); }, { passive: false });
+    img.addEventListener("dblclick", (e) => zoomAt(s > 1 ? 1 : 2.5, e));
+    stage.addEventListener("pointerdown", (e) => {
+      if (s <= 1 || e.button !== 0) return;
+      const k = ratio(), sx = e.clientX, sy = e.clientY, x0 = tx, y0 = ty;
+      stage.setPointerCapture(e.pointerId);
+      stage.classList.add("img-panning");
+      const move = (ev) => { tx = x0 + (ev.clientX - sx) * k; ty = y0 + (ev.clientY - sy) * k; paint(); };
+      const up = () => {
+        stage.removeEventListener("pointermove", move);
+        stage.removeEventListener("pointerup", up);
+        stage.removeEventListener("pointercancel", up);
+        stage.classList.remove("img-panning");
+      };
+      stage.addEventListener("pointermove", move);
+      stage.addEventListener("pointerup", up);
+      stage.addEventListener("pointercancel", up);
+    });
   }
   let cropBox = null;
   if (o.crop) {

@@ -397,7 +397,10 @@ body.font-row-dragging * { cursor: grabbing !important; }
 }
 .img-viewer.cropping .img-viewer-img { pointer-events: none; }
 /* 작은 이미지(이모지·작은 캡처)는 늘리지 않는다. 크롭은 contain 좌표 계산을 쓰므로 제외 */
-.img-viewer:not(.cropping) .img-viewer-img { object-fit: scale-down; }
+.img-viewer:not(.cropping) .img-viewer-img { object-fit: scale-down; transform-origin: 0 0; cursor: zoom-in; }
+/* PC 확대(openImageViewer): 키운 동안엔 끌어서 옮긴다 */
+.img-viewer-stage.img-zoomed .img-viewer-img { cursor: grab; }
+.img-viewer-stage.img-panning .img-viewer-img { cursor: grabbing; }
 .img-crop-box {
   position: absolute;
   box-sizing: border-box;
@@ -761,6 +764,46 @@ body.font-row-dragging * { cursor: grabbing !important; }
   color: var(--muted);
   cursor: pointer;
 }
+/* 여러 개 고르기: 사진·영상은 왼쪽 위 동그라미(올리거나 고르면 보임), 파일은 줄 앞 동그라미 */
+.chat-drawer-pick {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.chat-drawer-thumb .chat-drawer-pick {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.chat-drawer-thumb:hover .chat-drawer-pick,
+.chat-drawer-thumb.picked .chat-drawer-pick,
+.chat-drawer-body:has(.picked) .chat-drawer-pick { opacity: 1; }
+@media (hover: none) { .chat-drawer-thumb .chat-drawer-pick { opacity: 1; } }
+.chat-drawer-row .chat-drawer-pick { border-color: var(--line-strong); background: none; }
+.picked > .chat-drawer-pick { border-color: var(--blurple); background: var(--blurple); }
+.picked > .chat-drawer-pick::after { content: ""; width: 9px; height: 5px; margin-top: -2px; border: solid #fff; border-width: 0 0 2px 2px; rotate: -45deg; }
+.chat-drawer-thumb.picked { outline: 2px solid var(--blurple); outline-offset: -2px; }
+.chat-drawer-row.picked { background: rgba(88, 101, 242, 0.12); }
+.chat-drawer-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+.chat-drawer-foot[hidden] { display: none; }
+.chat-drawer-count { margin-right: auto; color: var(--muted); font-size: 12.5px; }
+.chat-drawer-foot.busy button { pointer-events: none; opacity: 0.5; }
 .chat-drawer-jump-btn:hover {
   background: var(--line-strong);
   color: var(--text);

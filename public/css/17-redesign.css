@@ -170,6 +170,14 @@ body.chat-side #chatFocusButton { display: none !important; }
 /* 채팅·DM 에선 캡슐이 제목 밑에 뜨므로(placeCallCapsule) 첫 메시지가 가리지 않게 위를 비운다 */
 /* 끄는 중엔 손을 그대로 따라오고, 놓으면 붙는 자리로 미끄러진다 */
 .call-capsule.dragging { transition: none; cursor: grabbing; box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55); }
+/* 끄는 동안 놓으면 붙을 자리 하나(startCapsuleDrag). 자리가 바뀌면 미끄러져 옮겨 간다 */
+.call-capsule-ghost {
+  position: absolute; z-index: 29; transform: translateX(-50%); pointer-events: none;
+  box-sizing: border-box; border-radius: 18px; border: 1.5px dashed rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.04);
+  transition: left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: capsule-ghost-in 0.15s ease backwards;
+}
+@keyframes capsule-ghost-in { from { opacity: 0; } }
 /* 캡슐이 아래면 마지막 줄이, 위면 첫 줄이 가리지 않게 그만큼 비운다(body.capsule-top 은 placeCallCapsule) */
 body.in-call:not(.capsule-top).chat-open:not(.chat-side) .chat-scroll,
 body.in-call:not(.capsule-top).dm-open .dm-messages,
@@ -327,6 +335,16 @@ body.app-leaving .app { opacity: 0; transform: scale(.985); transition: opacity 
 /* ─── 통화 화면(시안 Accord-mockups/call-ui.html) ─────────────
    버튼은 한 모양: 둥근 사각 · 옅은 바탕. 꺼짐 = 빨강 기운, 켜짐 = 초록 기운, 나가기만 꽉 찬 빨강. */
 
+/* 통화방에 들어온 순간(body.call-entering 은 updateControls 가 잠깐 붙인다): 제목은 내려오고 칸은 커지며 도크는 올라온다.
+   칸은 renderParticipants 가 매번 새로 만들어 애니메이션이 다시 걸리므로 칸 묶음(.participant-list)에 건다. */
+body.call-entering .main-panel .call-head { animation: call-enter-down 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+body.call-entering .main-panel .participant-list { animation: call-enter-pop 0.5s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+body.call-entering .main-panel .call-dock { animation: call-enter-up 0.5s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes call-enter-down { from { opacity: 0; translate: 0 -8px; } }
+@keyframes call-enter-pop { from { opacity: 0; scale: 0.96; } }
+@keyframes call-enter-up { from { opacity: 0; translate: 0 18px; } }
+@media (prefers-reduced-motion: reduce) { body.call-entering .main-panel :is(.call-head, .participant-list, .call-dock) { animation: none; } }
+
 /* 칸 격자: 사람 수에 맞춰 화면을 꽉 채운다(--cols 는 renderParticipants) */
 .main-panel .participants { display: flex; flex-direction: column; }
 .main-panel .participant-list {
@@ -410,7 +428,8 @@ button.vol-ico:hover { background: rgba(255, 255, 255, 0.1); color: #e4e4e7; }
 .main-panel:has(.screen-stage:not([hidden])) .participants { flex: none; }
 .main-panel:has(.screen-stage:not([hidden])) .participant-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .main-panel:has(.screen-stage:not([hidden])) .participant-card {
-  flex: none; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 9px;
+  /* row: 09-call.css 의 column 을 물려받으면 얼굴·이름·막대가 세로로 쌓여 52px 밖으로 잘린다 */
+  flex: none; height: 52px; display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 0 14px 0 9px;
   border-radius: 14px; background: #232428; overflow: visible;
 }
 .main-panel:has(.screen-stage:not([hidden])) .participant-avatar { width: 34px; height: 34px; margin: 0; font-size: 13px; opacity: 1; }

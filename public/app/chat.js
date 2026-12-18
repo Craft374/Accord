@@ -395,6 +395,8 @@ function highlightChatSearchText(text, q, regex) {
 // ── 채팅 서랍(사진·영상·파일·링크 모아보기) — 현재 방에 이미 로드된 state.chatMessages 기준(서버 왕복 불필요) ──
 let chatDrawerModalEl = null;
 let chatDrawerTab = "image";
+let chatDrawerItems = []; // 지금 탭에 보이는 항목(받기 때 이름을 찾는다)
+const chatDrawerPicked = new Set(); // 고른 파일 url
 
 function ensureChatDrawerModal() {
   if (chatDrawerModalEl) return;
@@ -415,12 +417,30 @@ function ensureChatDrawerModal() {
         <button class="chat-drawer-tab" data-chat-drawer-tab="link" type="button">링크</button>
       </div>
       <div class="modal-body chat-drawer-body" id="chatDrawerBody"></div>
+      <div class="chat-drawer-foot" hidden>
+        <span class="chat-drawer-count"></span>
+        <button type="button" class="ghost small" data-chat-drawer-all="1">모두 선택</button>
+        <button type="button" class="ghost small" data-chat-drawer-clear="1">선택 해제</button>
+        <button type="button" class="primary small" data-chat-drawer-save="1">받기</button>
+      </div>
     </div>`;
   document.body.append(chatDrawerModalEl);
   chatDrawerModalEl.addEventListener("click", (e) => {
     if (e.target === chatDrawerModalEl || e.target.closest("[data-chat-drawer-close]")) { closeChatDrawerModal(); return; }
     const tab = e.target.closest("[data-chat-drawer-tab]");
-    if (tab) { chatDrawerTab = tab.dataset.chatDrawerTab; renderChatDrawer(); return; }
+    if (tab) { chatDrawerTab = tab.dataset.chatDrawerTab; chatDrawerPicked.clear(); renderChatDrawer(); return; }
+    // 고르기(사진·영상 모서리 동그라미, 파일 줄 앞 칸) — 사진 크게 보기보다 먼저 본다
+    const pick = e.target.closest("[data-chat-drawer-pick]");
+    if (pick) {
+      e.preventDefault();
+      const url = pick.dataset.chatDrawerPick;
+      if (!chatDrawerPicked.delete(url)) chatDrawerPicked.add(url);
+      paintChatDrawerPicks();
+      return;
+    }
+    if (e.target.closest("[data-chat-drawer-all]")) { chatDrawerItems.forEach((it) => chatDrawerPicked.add(it.file.url)); paintChatDrawerPicks(); return; }
+    if (e.target.closest("[data-chat-drawer-clear]")) { chatDrawerPicked.clear(); paintChatDrawerPicks(); return; }
+    if (e.target.closest("[data-chat-drawer-save]")) { saveChatDrawerPicked(); return; }
     const jump = e.target.closest("[data-chat-drawer-jump]");
     if (jump) { jumpToChatMessage(jump.dataset.roomId, jump.dataset.chatDrawerJump); closeChatDrawerModal(); return; }
     const img = e.target.closest("[data-chat-drawer-image]");
@@ -434,6 +454,7 @@ function openChatDrawerModal() {
   if (!state.activeChat) return;
   ensureChatDrawerModal();
   chatDrawerTab = "image";
+  chatDrawerPicked.clear();
   chatDrawerModalEl.hidden = false;
   renderChatDrawer();
   document.addEventListener("keydown", onChatDrawerModalKey, true);
@@ -469,24 +490,27 @@ function renderChatDrawer() {
     btn.classList.toggle("active", btn.dataset.chatDrawerTab === chatDrawerTab);
   });
   const items = collectChatDrawerItems()[chatDrawerTab] || [];
+  chatDrawerItems = chatDrawerTab === "link" ? [] : items;
   const body = chatDrawerModalEl.querySelector("#chatDrawerBody");
+  paintChatDrawerPicks();
   if (!items.length) {
     body.innerHTML = '<p class="chat-drawer-empty">아직 없습니다.</p>';
     return;
   }
+  const pick = (it) => `<span class="chat-drawer-pick" data-chat-drawer-pick="${it.file.url}" role="checkbox" aria-checked="false" aria-label="고르기" title="고르기"></span>`;
   if (chatDrawerTab === "image") {
     body.innerHTML = `<div class="chat-drawer-grid">${items.map((it) => `
       <button type="button" class="chat-drawer-thumb" data-chat-drawer-image="${it.file.url}" data-chat-drawer-name="${escapeHtmlText(it.file.name || "")}" title="${escapeHtmlText(it.file.name || "")}">
-        <img src="${it.file.url}" loading="lazy" alt="${escapeHtmlText(it.file.name || "이미지")}" />
+        <img src="${it.file.url}" loading="lazy" alt="${escapeHtmlText(it.file.name || "이미지")}" />${pick(it)}
       </button>`).join("")}</div>`;
   } else if (chatDrawerTab === "video") {
     body.innerHTML = `<div class="chat-drawer-grid">${items.map((it) => `
       <div class="chat-drawer-thumb chat-drawer-video">
-        <video src="${it.file.url}" controls preload="metadata"></video>
+        <video src="${it.file.url}" controls preload="metadata"></video>${pick(it)}
       </div>`).join("")}</div>`;
   } else if (chatDrawerTab === "file") {
     body.innerHTML = `<ul class="chat-drawer-list">${items.map((it) => chatDrawerRow(
-      `<a href="${it.file.url}" target="_blank" rel="noopener" download="${escapeHtmlText(it.file.name || "file")}" class="chat-drawer-file-link">📄 ${escapeHtmlText(it.file.name || "파일")}</a>
+      `${pick(it)}<a href="${it.file.url}" target="_blank" rel="noopener" download="${escapeHtmlText(it.file.name || "file")}" class="chat-drawer-file-link">📄 ${escapeHtmlText(it.file.name || "파일")}</a>
        <span class="chat-drawer-meta">${formatBytes(it.file.size || 0)} · ${escapeHtmlText(it.msg.name || "")} · ${escapeHtmlText(formatChatTime(it.msg.at))}</span>`,
       it.msg
     )).join("")}</ul>`;
@@ -497,6 +521,120 @@ function renderChatDrawer() {
       it.msg
     )).join("")}</ul>`;
   }
+}
+
+// 고른 표시(동그라미 체크)와 아래 받기 줄을 고른 것에 맞춘다. 다시 그리지 않아 보던 영상이 끊기지 않는다.
+function paintChatDrawerPicks() {
+  if (!chatDrawerModalEl) return;
+  chatDrawerModalEl.querySelectorAll("[data-chat-drawer-pick]").forEach((el) => {
+    const on = chatDrawerPicked.has(el.dataset.chatDrawerPick);
+    el.setAttribute("aria-checked", String(on));
+    el.parentElement.classList.toggle("picked", on);
+  });
+  const foot = chatDrawerModalEl.querySelector(".chat-drawer-foot");
+  foot.hidden = !chatDrawerItems.length;
+  foot.classList.remove("busy");
+  foot.querySelector(".chat-drawer-count").textContent = chatDrawerPicked.size ? `${chatDrawerPicked.size}개 고름` : "동그라미를 눌러 여러 개 고르세요";
+  foot.querySelector("[data-chat-drawer-save]").disabled = !chatDrawerPicked.size;
+  foot.querySelector("[data-chat-drawer-clear]").hidden = !chatDrawerPicked.size;
+}
+
+// 고른 파일 받기: 하나면 그대로, 여럿이면 zip 하나로 묶는다(일렉트론은 파일마다 저장 창이 뜨므로).
+async function saveChatDrawerPicked() {
+  const files = chatDrawerItems.filter((it) => chatDrawerPicked.has(it.file.url)).map((it) => it.file);
+  if (!files.length) return;
+  const foot = chatDrawerModalEl.querySelector(".chat-drawer-foot");
+  const count = foot.querySelector(".chat-drawer-count");
+  foot.classList.add("busy");
+  count.textContent = files.length > 1 ? `${files.length}개 묶는 중…` : "받는 중…";
+  try {
+    const blobs = await Promise.all(files.map(async (f) => {
+      const res = await fetch(f.url);
+      if (!res.ok) throw new Error(String(res.status));
+      return res.blob();
+    }));
+    if (files.length === 1) downloadBlob(blobs[0], files[0].name || files[0].url.split("/").pop() || "file");
+    else {
+      // 바이트 사본은 CRC 셀 때 한 파일씩만 잡는다(50MB 영상 여럿을 통째로 복사하면 렌더러 메모리가 터진다).
+      const entries = [];
+      for (const [i, blob] of blobs.entries()) {
+        entries.push({ name: files[i].name || files[i].url.split("/").pop() || "file", blob, crc: crc32(new Uint8Array(await blob.arrayBuffer())) });
+      }
+      downloadBlob(zipStore(entries), `${state.activeChat?.name || "채팅"} 서랍.zip`);
+    }
+    paintChatDrawerPicks();
+  } catch {
+    foot.classList.remove("busy");
+    count.textContent = "받지 못했습니다. 다시 눌러 보세요.";
+  }
+}
+
+function downloadBlob(blob, name) {
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objUrl;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+}
+
+// 압축 없이(STORE) 담는 zip. entries: { name, blob, crc }. 이름은 UTF-8(한글 그대로), 같은 이름은 "이름 (2).확장자".
+// shortcut: zip64 를 안 써서 4GB·파일 65535개가 한도, 서랍 파일이 그보다 커지면 zip64 를 넣는다.
+let crc32Table = null;
+function crc32(bytes) {
+  crc32Table ||= Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  let c = 0xffffffff;
+  for (const b of bytes) c = crc32Table[(c ^ b) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function zipStore(entries) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const used = new Set();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const { name, blob, crc } of entries) {
+    let unique = String(name).replace(/[\\/]/g, "_");
+    for (let n = 2; used.has(unique.toLowerCase()); n++) unique = String(name).replace(/[\\/]/g, "_").replace(/(\.[^.]*)?$/, ` (${n})$1`);
+    used.add(unique.toLowerCase());
+    const nameBytes = enc.encode(unique);
+    const local = new DataView(new ArrayBuffer(30));
+    const dir = new DataView(new ArrayBuffer(46));
+    local.setUint32(0, 0x04034b50, true);
+    dir.setUint32(0, 0x02014b50, true);
+    dir.setUint16(4, 20, true); // 만든 버전
+    // 공통 칸: 필요 버전 20 · 플래그 0x0800(UTF-8 이름) · 방식 0(STORE) · 시각 · CRC · 크기 · 이름 길이
+    for (const [view, at] of [[local, 4], [dir, 6]]) {
+      view.setUint16(at, 20, true);
+      view.setUint16(at + 2, 0x0800, true);
+      view.setUint16(at + 6, time, true);
+      view.setUint16(at + 8, date, true);
+      view.setUint32(at + 10, crc, true);
+      view.setUint32(at + 14, blob.size, true);
+      view.setUint32(at + 18, blob.size, true);
+      view.setUint16(at + 22, nameBytes.length, true);
+    }
+    dir.setUint32(42, offset, true);
+    parts.push(local, nameBytes, blob);
+    central.push(dir, nameBytes);
+    offset += 30 + nameBytes.length + blob.size;
+  }
+  const dirSize = central.reduce((sum, p) => sum + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, entries.length, true);
+  end.setUint16(10, entries.length, true);
+  end.setUint32(12, dirSize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: "application/zip" });
 }
 
 function chatDrawerRow(innerHtml, msg) {
@@ -666,15 +804,7 @@ async function copyTextToClipboard(text) {
 async function saveChatImage(src, name) {
   try {
     const res = await fetch(src);
-    const blob = await res.blob();
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = objUrl;
-    a.download = name || src.split("/").pop() || "image";
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+    downloadBlob(await res.blob(), name || src.split("/").pop() || "image");
   } catch {
     setChatHint("이미지를 저장하지 못했습니다.");
     setTimeout(() => setChatHint(""), 1500);
